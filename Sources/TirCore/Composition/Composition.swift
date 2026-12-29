@@ -313,7 +313,13 @@ public struct Composition: Sendable {
     }
 
     private mutating func canCommitPrefix(_ fixed: [Segment], offset: Int, suffix: String) -> Bool {
-        if preview == .whole || raw.count >= Engine.conversionLimit { return true }
+        if raw.count >= Engine.conversionLimit { return true }
+        if preview == .whole, let deferred, deferred.changedBoundaries,
+           let offered = deferred.candidates.first?.segments {
+            let previous = offered.map(\.raw).joined()
+            let original = engine.candidates(previous, context: context, limit: 1, lookups: &lookups).first
+            if original?.segments.elementsEqual(offered, by: { $0.raw == $1.raw }) != true { return true }
+        }
         guard preview != .disputedPrefix else { return false }
         if let last = engine.reading(suffix, final: false).last, last.isASCII && last.isLetter { return false }
         let whole = ranked(raw)
