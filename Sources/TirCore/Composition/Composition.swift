@@ -114,6 +114,10 @@ public struct Composition: Sendable {
                 return stableCount
             }
         }
+        if word > parts.startIndex, parts[word].text == "出", Self.isEnglish(parts[word - 1]),
+           engine.reading(parts[word].raw) == "で" {
+            return word
+        }
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
         }
