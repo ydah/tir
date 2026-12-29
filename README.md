@@ -55,6 +55,10 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `Gemfile.lockwoyomu` | Gemfile.lockを読む |
 | `/usr/local/binwomiru` | /usr/local/binを見る |
 | `localhostdeugoku` | localhostで動く |
+| `githubactionswotsukau` | GitHub Actionsを使う |
+| `dockercomposewotsukau` | Docker Composeを使う |
+| `rubyonrailswotsukau` | Ruby on Railsを使う |
+| `nodejswotsukau` | Node.jsを使う |
 | `created_atdenaraberu` | created_atで並べる |
 | `fetchDatawoyobidasu` | fetchDataを呼び出す |
 | `.envwoyomikomu` | .envを読み込む |
@@ -64,6 +68,8 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `rubynokoudo` | Rubyのコード |
 | `rubocopdejissou` | RuboCopで実装 |
 | `kekkawolog/test.lognihakidasu` | 結果をlog/test.logに吐き出す |
+
+製品名は小文字で続けて打つと、空白やピリオドが入ります。途中まで打ってTabで補完することもできます。たとえば `githubcop` に続けてTabを押すと「GitHub Copilot」が確定します。
 
 `hanami` と `Hanami` のように英単語とローマ字のつづりが重なるときは、先頭を大文字にすると英語を優先します。打った英字をそのまま確定するには、F10を押してからEnterを押します。
 

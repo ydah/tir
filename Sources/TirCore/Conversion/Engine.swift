@@ -75,7 +75,7 @@ public struct Engine: Converter {
     public func completion(_ input: String) -> String? {
         let prefix = input.lowercased()
         guard !prefix.isEmpty else { return nil }
-        return Self.english.first { $0.count > prefix.count && $0.lowercased().hasPrefix(prefix) }
+        return Self.englishEntries.first { $0.key.count > prefix.count && $0.key.hasPrefix(prefix) }?.text
     }
 
     static func isPreviewFragment(_ segment: Segment) -> Bool {
@@ -724,7 +724,9 @@ public struct Engine: Converter {
                 for j in i..<min(n, i + max(userMaxLength, englishMaxLength)) {
                     guard keys[j].isASCII && keys[j].isLetter else { break }
                     key.append(keys[j])
-                    if let word = Self.englishWords[key] {
+                    if let word = Self.englishWords[key],
+                       !Self.productKeys.contains(key) || (raw[i...j].elementsEqual(key)
+                           && productBoundary(keys, at: j + 1)) {
                         let uppercase = raw[i].isUppercase
                         let end = j + 1
                         if uppercase || (!Self.romajiEnglish.whole.contains(key)
@@ -1189,6 +1191,22 @@ public struct Engine: Converter {
     """.split(whereSeparator: \.isWhitespace).map(String.init)
 
     private static let english = englishWithCorrections + additionalEnglish
+    private static let products: [(key: String, text: String)] = [
+        ("githubactions", "GitHub Actions"),
+        ("githubcopilot", "GitHub Copilot"),
+        ("dockercompose", "Docker Compose"),
+        ("rubyonrails", "Ruby on Rails"),
+        ("nodejs", "Node.js"),
+    ]
+    private static let productKeys = Set(products.map(\.key))
+    private static let englishEntries = english.map { (key: $0.lowercased(), text: $0) } + products
+
+    private func productBoundary(_ keys: [Character], at end: Int) -> Bool {
+        if end == keys.count { return true }
+        let (next, length) = romaji.step(keys, at: end, final: false)
+        return Self.japaneseParticles.contains { $0.hasPrefix(next) }
+            || (end + length == keys.count && romaji.prefixes.contains(next))
+    }
 
     private static let identifierWords = Dictionary(grouping: english.map { word in
         word.contains(where: \.isUppercase) ? word : word.prefix(1).uppercased() + word.dropFirst()
@@ -1223,8 +1241,8 @@ public struct Engine: Converter {
         return (whole, pending)
     }()
 
-    private static let englishWords = Dictionary(uniqueKeysWithValues: english.enumerated().map {
-        ($0.element.lowercased(), Word(text: $0.element, cost: 1000 + $0.offset * 5))
+    private static let englishWords = Dictionary(uniqueKeysWithValues: englishEntries.enumerated().map { index, entry in
+        (entry.key, Word(text: entry.text, cost: 1000 + index * 5))
     })
 
     private static let englishPrefixes = Set(englishWords.keys.flatMap { word in
@@ -1355,6 +1373,7 @@ public struct Engine: Converter {
         かく 書く
         かいた 書いた
         よむ 読む
+        つかう 使う
         いく 行く
         いきます 行きます
         たべる 食べる

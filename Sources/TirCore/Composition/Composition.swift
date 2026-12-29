@@ -94,9 +94,10 @@ public struct Composition: Sendable {
             }
         }
         let first = parts[stableCount]
-        if first.text.count == 1, first.raw.first?.isASCII == true {
+        let english = Self.isEnglish(first)
+        if let letter = first.raw.first, letter.isASCII, letter.isLetter, english || first.text.count == 1 {
             let offset = parts.prefix(stableCount).reduce(0) { $0 + $1.raw.count }
-            if Engine.isPreviewEnglishWord(raw.dropFirst(offset)), first.text == engine.reading(first.raw) {
+            if Engine.isPreviewEnglishWord(raw.dropFirst(offset)), english || first.text == engine.reading(first.raw) {
                 return stableCount
             }
         }
