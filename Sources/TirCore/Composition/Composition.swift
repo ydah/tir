@@ -1,0 +1,365 @@
+import Foundation
+
+public enum Key: Equatable, Sendable {
+    case text(String), space, enter, escape, backspace, left, right, shrink, expand
+    case up, down, pageUp, pageDown, function(Int), tab, japanese, direct
+}
+
+public struct Composition: Sendable {
+    public static let pageSize = 9
+    public static let searchLimit = 8 * pageSize
+
+    private enum Phase: Equatable {
+        case direct, typing, choosing, suggesting, editing(Int)
+    }
+
+    private let engine: Engine
+    private let live: Bool
+    private let autoCommit: Bool
+    private var phase = Phase.typing
+    private var paths: [Candidate] = []
+    private var deferred: [Candidate]?
+    private var stableCount = 0
+    private var lookups: Mozc.Lookups? = Mozc.Lookups()
+    public var context = ""
+    public var preferences: Replay.Preferences = [:]
+    private var corrections: [Segment] = []
+    private var beforeCorrection: (index: Int, entry: Segment?)?
+    private var reverted: Segment?
+    public var sessionLearning = false {
+        didSet {
+            if !sessionLearning {
+                corrections = []
+                beforeCorrection = nil
+                reverted = nil
+            }
+        }
+    }
+    public private(set) var raw = ""
+    public private(set) var selected = 0
+    public private(set) var generation = 0
+
+    public init(engine: Engine, live: Bool = false, autoCommit: Bool = true) {
+        self.engine = engine
+        self.live = live
+        self.autoCommit = autoCommit
+    }
+
+    public var isDirect: Bool { phase == .direct }
+
+    private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
+    private var stable: [Segment] {
+        guard live else { return [] }
+        // A shorter suffix can collapse several segments into one while a word is incomplete.
+        return Array(segments.prefix(max(stableCount, segments.count - 2)))
+    }
+
+    public var choices: [String] {
+        switch phase {
+        case .direct, .typing: []
+        case .choosing, .suggesting: paths.map(\.text)
+        case .editing(let i): paths.map { $0.segments[i].text }
+        }
+    }
+
+    public var highlight: NSRange? {
+        switch phase {
+        case .direct, .typing: return nil
+        case .choosing, .suggesting: return NSRange(location: 0, length: marked.utf16.count)
+        case .editing(let i):
+            let start = segments.prefix(i).reduce(0) { $0 + $1.text.utf16.count }
+            return NSRange(location: start, length: segments[i].text.utf16.count)
+        }
+    }
+
+    public var marked: String { display(final: false) }
+    public var candidates: [Candidate] { paths }
+
+    private func display(final: Bool) -> String {
+        guard !paths.isEmpty else { return "" }
+        if phase != .typing || live { return paths[selected].text }
+        if segments.contains(where: Self.isEnglish) {
+            return segments.enumerated().map { i, part in
+                Self.isEnglish(part) ? part.text : engine.reading(part.raw, final: final || i < segments.count - 1)
+            }.joined()
+        }
+        return engine.reading(raw, final: final)
+    }
+
+    private static func isEnglish(_ segment: Segment) -> Bool {
+        segment.text.utf8.allSatisfy { $0 < 128 } && segment.text.contains(where: \.isLetter)
+    }
+
+    public mutating func reset() {
+        generation &+= 1
+        reverted = nil
+        raw = ""
+        paths = []
+        deferred = nil
+        stableCount = 0
+        lookups = Mozc.Lookups()
+        selected = 0
+        if !isDirect { phase = .typing }
+    }
+
+    public mutating func restore(_ input: String, undo: Bool = true) {
+        reset()
+        guard !input.isEmpty else { return }
+        if undo, corrections.last?.raw == input, let beforeCorrection {
+            reverted = corrections.removeLast()
+            if let entry = beforeCorrection.entry { corrections.insert(entry, at: beforeCorrection.index) }
+        }
+        beforeCorrection = nil
+        raw = input
+        paths = ranked(input)
+        phase = undo ? .choosing : .suggesting
+    }
+
+    public mutating func cancelRestore() {
+        if let reverted { remember(reverted) }
+        reset()
+    }
+
+    private mutating func remember(_ choice: Segment) {
+        let existing = corrections.firstIndex { $0.raw == choice.raw }
+        let index = existing ?? (corrections.count == 32 ? 0 : corrections.endIndex)
+        let entry = index == corrections.endIndex ? nil : corrections.remove(at: index)
+        beforeCorrection = (index, entry)
+        corrections.append(choice)
+    }
+
+    private func prioritize(_ candidates: [Candidate], for input: String) -> [Candidate] {
+        let ordered = Replay.ranked(candidates, raw: input, preferences: preferences)
+        return input == raw ? promoted(ordered) : ordered
+    }
+
+    private func promoted(_ candidates: [Candidate]) -> [Candidate] {
+        guard let choice = corrections.last(where: { $0.raw == raw }),
+              let index = candidates.firstIndex(where: { $0.text == choice.text }), index > 0 else { return candidates }
+        var result = candidates
+        result.insert(result.remove(at: index), at: 0)
+        return result
+    }
+
+    private mutating func ranked(_ input: String) -> [Candidate] {
+        let results = engine.candidates(input, context: context, limit: Self.pageSize, lookups: &lookups)
+        if results.isEmpty {
+            return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
+        }
+        if input == raw, results.count == Self.pageSize,
+           let choice = corrections.last(where: { $0.raw == input }),
+           !results.contains(where: { $0.text == choice.text }) {
+            let more = engine.candidates(input, context: context, limit: Self.searchLimit, lookups: &lookups)
+            return Array(prioritize(more, for: input).prefix(Self.pageSize))
+        }
+        return prioritize(results, for: input)
+    }
+
+    public mutating func offer(_ candidates: [Candidate], generation: Int) {
+        guard generation == self.generation, phase == .typing, !raw.isEmpty else { return }
+        let fixed = stable
+        let valid = candidates.filter {
+            $0.segments.starts(with: fixed) && $0.segments.map(\.raw).joined() == raw && !$0.text.isEmpty
+        }
+        guard !valid.isEmpty else { return }
+        if live {
+            stableCount = fixed.count
+            paths = prioritize(valid, for: raw)
+        } else {
+            deferred = valid
+        }
+    }
+
+    public mutating func suggest(_ texts: [String], generation: Int) {
+        guard generation == self.generation, !raw.isEmpty else { return }
+        let alternatives = texts.filter { !$0.isEmpty }
+        guard !alternatives.isEmpty else { return }
+        deferred = nil
+        paths = alternatives.map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
+        selected = 0
+        phase = .suggesting
+    }
+
+    public mutating func extend(_ candidates: [Candidate], generation: Int) {
+        guard self.generation == generation, phase == .choosing || phase == .suggesting,
+              paths.count >= Self.pageSize, selected == 0 else { return }
+        var seen = Set(choices)
+        for candidate in candidates where !candidate.text.isEmpty &&
+            candidate.segments.map(\.raw).joined() == raw && seen.insert(candidate.text).inserted {
+            paths.append(candidate)
+        }
+    }
+
+    private mutating func refresh() -> String {
+        let fixed = stable
+        let offset = fixed.reduce(0) { $0 + $1.raw.count }
+        let suffix = String(raw.dropFirst(offset))
+        selected = 0
+        phase = .typing
+        if fixed.isEmpty || suffix.isEmpty {
+            stableCount = 0
+            paths = raw.isEmpty ? [] : ranked(raw)
+        } else if autoCommit && raw.count >= 64 {
+            beforeCorrection = nil
+            stableCount = 0
+            raw = suffix
+            lookups = Mozc.Lookups()
+            paths = ranked(suffix)
+            return fixed.map(\.text).joined()
+        } else {
+            stableCount = fixed.count
+            paths = promoted(ranked(suffix).map { Candidate(segments: fixed + $0.segments, cost: $0.cost) })
+        }
+        return ""
+    }
+
+    @discardableResult
+    public mutating func handle(_ key: Key) -> String? {
+        if key == .pageUp || key == .pageDown, phase == .typing || phase == .direct { return nil }
+        generation &+= 1
+        let pending = deferred
+        deferred = nil
+        if key == .direct || key == .japanese {
+            let result = display(final: true)
+            if !result.isEmpty { beforeCorrection = nil }
+            reset()
+            phase = key == .direct ? .direct : .typing
+            return result
+        }
+        guard !isDirect else { return nil }
+        if case .text(let text) = key {
+            guard !text.isEmpty else { return nil }
+            var committed = ""
+            if phase != .typing {
+                if text.count == 1, let n = Int(text), (1...Self.pageSize).contains(n) {
+                    let index = selected / Self.pageSize * Self.pageSize + n - 1
+                    guard paths.indices.contains(index) else { return "" }
+                    selected = index
+                    return commit()
+                }
+                committed = commit()
+                beforeCorrection = nil
+            }
+            raw += text
+            if text == "." || text == ",", let last = segments.last, Self.isEnglish(last) {
+                let tail = Segment(raw: last.raw + text, text: last.text + text)
+                paths = [Candidate(segments: segments.dropLast() + [tail], cost: 0)]
+                return committed
+            }
+            return committed + refresh()
+        }
+        guard !raw.isEmpty else { return nil }
+        switch key {
+        case .enter: return commit()
+        case .escape, .backspace:
+            if phase != .typing {
+                phase = .typing
+                selected = 0
+                stableCount = 0
+                paths = ranked(raw)
+            } else if key == .escape {
+                reset()
+            } else {
+                raw.removeLast()
+                if raw.isEmpty { lookups = Mozc.Lookups() }
+                return refresh()
+            }
+        case .space, .up, .down:
+            if key == .space, phase == .typing || (paths.count == 1 && marked == raw),
+               let tail = segments.last, Self.isEnglish(tail),
+               segments.dropLast().allSatisfy({ $0.text.allSatisfy(\.isASCII) }) {
+                return commit() + " "
+            }
+            if phase == .typing {
+                if let pending { paths = prioritize(pending, for: raw) }
+                phase = .choosing
+            } else {
+                selected = (selected + (key == .up ? -1 : 1) + paths.count) % paths.count
+            }
+        case .pageUp, .pageDown:
+            let pages = (paths.count - 1) / Self.pageSize + 1
+            let page = selected / Self.pageSize
+            selected = (page + (key == .pageUp ? -1 : 1) + pages) % pages * Self.pageSize
+        case .tab:
+            guard phase == .typing, let completion = engine.completion(raw) else { return nil }
+            beforeCorrection = nil
+            reset()
+            return completion
+        case .left, .right, .shrink, .expand:
+            var i = 0
+            if case .editing(let index) = phase { i = index }
+            if key == .left { i = max(0, i - 1) }
+            if key == .right { i = min(segments.count - 1, i + 1) }
+            if key == .shrink || key == .expand {
+                resize(i, expand: key == .expand)
+            } else {
+                edit(i, in: segments)
+            }
+        case .function(let n):
+            guard (6...10).contains(n) else { return nil }
+            if case .editing(let i) = phase {
+                var parts = segments
+                parts[i] = converted(parts[i].raw, function: n)
+                paths = [Candidate(segments: parts, cost: 0)]
+            } else {
+                paths = [Candidate(segments: [converted(raw, function: n)], cost: 0)]
+                phase = .suggesting
+            }
+            selected = 0
+        case .text, .direct, .japanese: return nil
+        }
+        return ""
+    }
+
+    private mutating func commit() -> String {
+        let result = display(final: true)
+        beforeCorrection = nil
+        if sessionLearning, phase == .choosing, selected > 0,
+           raw.utf8.count <= 256, result.utf8.count <= 256 {
+            remember(Segment(raw: raw, text: result))
+        }
+        reset()
+        return result
+    }
+
+    private func converted(_ input: String, function: Int) -> Segment {
+        var text = function >= 9 ? input : engine.reading(input)
+        if function == 7 || function == 8 {
+            text = text.applyingTransform(.hiraganaToKatakana, reverse: false) ?? text
+        }
+        if function == 8 || function == 9 {
+            text = text.applyingTransform(.fullwidthToHalfwidth, reverse: function == 9) ?? text
+        }
+        return Segment(raw: input, text: text)
+    }
+
+    private mutating func edit(_ i: Int, in parts: [Segment]) {
+        let current = parts[i]
+        let alternatives = ranked(current.raw).map(\.text).filter { $0 != current.text }
+        paths = ([current.text] + alternatives).map { text in
+            var copy = parts
+            copy[i] = Segment(raw: current.raw, text: text)
+            return Candidate(segments: copy, cost: 0)
+        }
+        phase = .editing(i)
+        selected = 0
+    }
+
+    private mutating func resize(_ i: Int, expand: Bool) {
+        let parts = segments
+        let tail = parts[i...].map(\.raw).joined()
+        let size = parts[i].raw.count
+        let offsets = expand ? stride(from: size + 1, through: tail.count, by: 1)
+                             : stride(from: size - 1, through: 1, by: -1)
+        let reading = engine.reading(tail)
+        for offset in offsets {
+            let head = String(tail.prefix(offset))
+            let rest = String(tail.dropFirst(offset))
+            guard engine.reading(head) + engine.reading(rest) == reading else { continue }
+            let first = Segment(raw: head, text: ranked(head)[0].text)
+            let suffix = rest.isEmpty ? [] : ranked(rest)[0].segments
+            edit(i, in: Array(parts.prefix(i)) + [first] + suffix)
+            return
+        }
+    }
+}

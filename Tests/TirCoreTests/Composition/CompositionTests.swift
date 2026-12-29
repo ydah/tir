@@ -1,0 +1,190 @@
+import Foundation
+import Testing
+import TirCore
+
+@Test func keySequences() {
+    let examples: [([Key], String, String)] = [
+        ([.text("kyou"), .backspace], "きょ", ""),
+        ([.text("kyou"), .space], "今日", ""),
+        ([.text("kyou"), .space, .escape], "きょう", ""),
+        ([.text("kyou"), .space, .enter], "", "今日"),
+        ([.text("kyou"), .space, .text("a")], "あ", "今日"),
+        ([.text("kyou"), .space, .text("1")], "", "今日"),
+        ([.text("kan"), .enter], "", "かん"),
+        ([.text("ka"), .escape], "", ""),
+        ([.text("ka"), .function(6)], "か", ""),
+        ([.text("ka"), .function(7)], "カ", ""),
+        ([.text("ka"), .function(8)], "ｶ", ""),
+        ([.text("ka"), .function(9)], "ｋａ", ""),
+        ([.text("ka"), .function(10)], "ka", ""),
+        ([.text("ka"), .function(10), .space], "", "ka "),
+        ([.text("kyouh")], "きょうh", ""),
+        ([.text("github"), .space], "", "GitHub "),
+        ([.text("12github"), .space], "", "12GitHub "),
+        ([.text("gith"), .tab], "", "GitHub"),
+        ([.text("kyou"), .text(".")], "きょう。", ""),
+        ([.text("github"), .text(",")], "GitHub,", ""),
+    ]
+    for (keys, display, committed) in examples {
+        var session = Composition(engine: Engine())
+        let output = keys.compactMap { session.handle($0) }.joined()
+        #expect(session.marked == display, "\(keys)")
+        #expect(output == committed, "\(keys)")
+    }
+}
+
+@Test func directPassesThroughKeysAndJapaneseResumesInput() {
+    var session = Composition(engine: Engine())
+    #expect(session.handle(.enter) == nil)
+    #expect(session.handle(.text("a")) == "")
+    #expect(session.handle(.direct) == "あ")
+    #expect(session.handle(.text("i")) == nil)
+    #expect(session.handle(.japanese) == "")
+    #expect(session.handle(.text("i")) == "")
+    #expect(session.marked == "い")
+}
+
+@Test func segmentSelectionAndResizePreserveOriginalKeys() {
+    var session = Composition(engine: Engine())
+    session.restore("kyouha")
+    #expect(session.marked == "今日は")
+    session.handle(.right)
+    #expect(session.highlight == NSRange(location: 2, length: 1))
+    session.handle(.function(7))
+    #expect(session.marked == "今日ハ")
+    session.handle(.left)
+    session.handle(.expand)
+    #expect(session.highlight == NSRange(location: 0, length: session.marked.utf16.count))
+    session.handle(.shrink)
+    #expect(session.highlight == NSRange(location: 0, length: 2))
+    #expect(session.raw == "kyouha")
+}
+
+@Test func staleAndUnsolicitedResultsCannotReplaceUserSelection() {
+    var session = Composition(engine: Engine(), live: true)
+    session.handle(.text("kyou"))
+    let generation = session.generation
+    #expect(session.marked == "今日")
+    session.suggest(["today", "this day"], generation: generation)
+    session.handle(.down)
+    session.offer([Candidate(segments: [Segment(raw: "kyou", text: "京")], cost: 0)], generation: session.generation)
+    #expect(session.marked == "this day")
+    #expect(session.handle(.enter) == "this day")
+    session.handle(.text("a"))
+    session.suggest(["today"], generation: generation)
+    #expect(session.choices.isEmpty)
+    #expect(session.marked != "today")
+}
+
+@Test func delayedResultsWaitForSpaceAndPreferencesAffectTheirOrder() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("kyou"))
+    let results = ["京", "きょう"].map { Candidate(segments: [Segment(raw: "kyou", text: $0)], cost: 0) }
+    session.preferences = ["kyou": ["きょう": 100]]
+    session.offer(results, generation: session.generation)
+    #expect(session.choices.isEmpty)
+    session.handle(.space)
+    #expect(session.choices == ["きょう", "京"])
+    session.handle(.space)
+    #expect(session.handle(.enter) == "京")
+}
+
+@Test func previewWaitsForSpaceEvenWhenModelChoosesLatinText() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("kyou"))
+    session.offer([Candidate(segments: [Segment(raw: "kyou", text: "Kyou")], cost: 0)], generation: session.generation)
+    #expect(session.marked == "きょう")
+    #expect(session.handle(.space) == "")
+    #expect(session.marked == "Kyou")
+}
+
+@Test func liveConversionProtectsStablePrefix() {
+    var session = Composition(engine: Engine(), live: true)
+    session.handle(.text("abc"))
+    let first = [Segment(raw: "a", text: "亜"), Segment(raw: "b", text: "美"), Segment(raw: "c", text: "氏")]
+    session.offer([Candidate(segments: first, cost: 0)], generation: session.generation)
+    let changed = [Segment(raw: "a", text: "阿")] + first.dropFirst()
+    session.offer([Candidate(segments: changed, cost: 0)], generation: session.generation)
+    #expect(session.marked == "亜美氏")
+    session.handle(.text("d"))
+    #expect(session.marked.hasPrefix("亜"))
+    session.handle(.text("e"))
+    #expect(session.marked.hasPrefix("亜"))
+}
+
+@Test func automaticCommitLeavesTheLastTwoSegmentsEditable() {
+    let prefix = String(repeating: "x", count: 61)
+    for enabled in [true, false] {
+        var session = Composition(engine: Engine(), live: true, autoCommit: enabled)
+        session.handle(.text(prefix + "ab"))
+        let parts = [Segment(raw: prefix, text: "安定"), Segment(raw: "a", text: "あ"), Segment(raw: "b", text: "b")]
+        session.offer([Candidate(segments: parts, cost: 0)], generation: session.generation)
+        #expect(session.handle(.text("c")) == (enabled ? "安定" : ""))
+        #expect(session.raw == (enabled ? "abc" : prefix + "abc"))
+    }
+}
+
+@Test func pageNumbersSelectVisibleCandidate() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("ka"))
+    session.suggest((1...12).map { "候補\($0)" }, generation: session.generation)
+    session.handle(.up)
+    #expect(session.handle(.text("1")) == "候補10")
+}
+
+@Test func pageKeysWrapAndSelectFromPartialPages() {
+    var session = Composition(engine: Engine())
+    #expect(session.handle(.pageUp) == nil)
+    session.handle(.text("ka"))
+    #expect(session.handle(.pageDown) == nil)
+    session.suggest((1...21).map { "候補\($0)" }, generation: session.generation)
+    session.handle(.down)
+    #expect(session.handle(.pageDown) == "")
+    #expect(session.marked == "候補10")
+    session.handle(.pageUp)
+    #expect(session.marked == "候補1")
+    session.handle(.pageUp)
+    #expect(session.marked == "候補19")
+    session.handle(.pageDown)
+    #expect(session.marked == "候補1")
+    session.handle(.pageUp)
+    #expect(session.handle(.text("4")) == "")
+    #expect(session.handle(.text("3")) == "候補21")
+}
+
+@Test func mixedSentenceConvertsFromIndividualKeystrokes() {
+    for live in [false, true] {
+        var session = Composition(engine: Engine(), live: live)
+        for c in "kyouhagithubnipushshita" { session.handle(.text(String(c))) }
+        #expect(session.handle(.space) == "")
+        #expect(session.handle(.enter) == "今日はGitHubにpushした")
+    }
+}
+
+@Test func spaceOpensCandidatesWhenMixedInputEndsInEnglish() {
+    let examples = [
+        ("gitdecommit", "gitでcommit"),
+        ("xcodedebuild", "Xcodeでbuild"),
+        ("kyouqzx", "今日qzx"),
+    ]
+    for live in [false, true] {
+        for (keys, expected) in examples {
+            var session = Composition(engine: Engine(), live: live)
+            for key in keys { session.handle(.text(String(key))) }
+            #expect(session.handle(.space) == "", "\(keys), live: \(live)")
+            #expect(session.handle(.enter) == expected, "\(keys), live: \(live)")
+        }
+    }
+}
+
+@Test func spaceSearchOnlyExtendsHiddenPages() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("ka"))
+    session.suggest((1...9).map { "候補\($0)" }, generation: session.generation)
+    let extra = Candidate(segments: [Segment(raw: "ka", text: "花")], cost: 0)
+    session.extend([extra, extra], generation: session.generation)
+    #expect(session.marked == "候補1")
+    #expect(session.choices.count == 10)
+    session.handle(.up)
+    #expect(session.marked == "花")
+}

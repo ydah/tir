@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>dev.ydah.inputmethod.tir</string>
+    <key>CFBundleName</key><string>tir</string>
+    <key>CFBundleDisplayName</key><string>tir</string>
+    <key>CFBundleExecutable</key><string>tir</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDevelopmentRegion</key><string>ja</string>
+    <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>InputMethodConnectionName</key><string>dev.ydah.inputmethod.tir_Connection</string>
+    <key>InputMethodServerControllerClass</key><string>tir.InputController</string>
+    <key>TISIntendedLanguage</key><string>ja</string>
+    <key>TISIconIsTemplate</key><true/>
+    <key>tsInputMethodIconFileKey</key><string>tir.tiff</string>
+    <key>tsInputMethodCharacterRepertoireKey</key>
+    <array><string>Hira</string><string>Kana</string><string>Hani</string><string>Latn</string></array>
+    <key>ComponentInputModeDict</key>
+    <dict>
+        <key>tsInputModeListKey</key>
+        <dict>
+            <key>dev.ydah.inputmethod.tir.Japanese</key>
+            <dict>
+                <key>TISInputSourceID</key><string>dev.ydah.inputmethod.tir.Japanese</string>
+                <key>TISIntendedLanguage</key><string>ja</string>
+                <key>tsInputModeDefaultStateKey</key><true/>
+                <key>tsInputModeIsVisibleKey</key><true/>
+                <key>tsInputModePrimaryInScriptKey</key><false/>
+                <key>tsInputModeScriptKey</key><string>smJapanese</string>
+                <key>tsInputModeMenuIconFileKey</key><string>tir.tiff</string>
+            </dict>
+            <key>dev.ydah.inputmethod.tir.Roman</key>
+            <dict>
+                <key>TISInputSourceID</key><string>dev.ydah.inputmethod.tir.Roman</string>
+                <key>TISIntendedLanguage</key><string>en</string>
+                <key>tsInputModeDefaultStateKey</key><true/>
+                <key>tsInputModeIsVisibleKey</key><true/>
+                <key>tsInputModePrimaryInScriptKey</key><false/>
+                <key>tsInputModeScriptKey</key><string>smRoman</string>
+                <key>tsInputModeMenuIconFileKey</key><string>tir.tiff</string>
+            </dict>
+        </dict>
+        <key>tsVisibleInputModeOrderedArrayKey</key>
+        <array>
+            <string>dev.ydah.inputmethod.tir.Japanese</string>
+            <string>dev.ydah.inputmethod.tir.Roman</string>
+        </array>
+    </dict>
+</dict>
+</plist>

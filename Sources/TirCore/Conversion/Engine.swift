@@ -1,0 +1,1247 @@
+import Foundation
+
+public struct Engine: Converter {
+    public var englishBias = 0
+    private var romaji = Romaji.standard
+    private var dictionary: Mozc?
+    private var aiNoun: Word?
+    private var user: [String: [String]] = [:]
+    private var userScanLengths: [Unicode.Scalar: Int] = [:]
+
+    public init() {}
+
+    public init(dictionary: URL?, userDictionary: URL?) throws {
+        if let dictionary {
+            let mozc = try Mozc(dictionary)
+            self.dictionary = mozc
+            romaji = mozc.romaji
+            if mozc.hasConnections {
+                aiNoun = mozc.words("えーあい").words.first { $0.text == "エーアイ" }
+            }
+        }
+        if let userDictionary {
+            let contents = try String(contentsOf: userDictionary, encoding: .utf8)
+            for line in contents.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
+                let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+                guard fields.count >= 2, !fields[0].isEmpty, !fields[1].isEmpty else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let reading = String(fields[0]).lowercased().kana(offset: -96)
+                user[reading, default: []].append(String(fields[1]))
+                let scalars = reading.decomposedStringWithCanonicalMapping.unicodeScalars
+                if let first = scalars.first {
+                    userScanLengths[first] = max(userScanLengths[first, default: 0], scalars.count)
+                }
+            }
+        }
+    }
+
+    public func reading(_ input: String, final: Bool = true) -> String {
+        let original = Array(input)
+        let keys = normalized(original)
+        var result = ""
+        var i = 0
+        while i < keys.count {
+            let (kana, count) = romaji.step(keys, at: i, final: final)
+            result += count == 1 && kana == String(keys[i]) && keys[i].isASCII ? String(original[i]) : kana
+            i += count
+            if kana == "ん", count == 1, keys[i - 1] == "n", i + 2 < keys.count,
+               keys[i] == "n", keys[i + 1] == "y", "auo".contains(keys[i + 2]),
+               !keepsContractedGlide(after: result, in: keys, at: i) {
+                i += 1
+            }
+        }
+        return result
+    }
+
+    private func normalized(_ input: [Character]) -> [Character] {
+        input.map { $0.isASCII ? Character($0.lowercased()) : Character(String($0).kana(offset: -96)) }
+    }
+
+    public func completion(_ input: String) -> String? {
+        let prefix = input.lowercased()
+        guard !prefix.isEmpty else { return nil }
+        return Self.english.first { $0.count > prefix.count && $0.lowercased().hasPrefix(prefix) }
+    }
+
+    private struct Edge {
+        let end: Int
+        var word: Word
+
+        func segment(from start: Int, in raw: [Character], input: String) -> Segment {
+            let source = start == 0 && end == raw.count ? input : String(raw[start..<end])
+            return Segment(raw: source, text: word.text)
+        }
+    }
+
+    public func lattice(_ input: String, context: String = "") -> [[Candidate]] {
+        var lookups: Mozc.Lookups?
+        let (raw, graph) = edges(input, context: context, lookups: &lookups)
+        return graph.enumerated().map { start, row in
+            row.map { Candidate(segments: [$0.segment(from: start, in: raw, input: input)], cost: $0.word.cost) }
+        }
+    }
+
+    private static let japaneseParticles = ["は", "が", "を", "に", "で", "へ", "と", "の", "も", "から", "まで"]
+    private static let nasalGlides = ["にゃ": "や", "にゅ": "ゆ", "にょ": "よ"]
+
+    private func keepsContractedGlide(after kana: String, in keys: [Character], at start: Int) -> Bool {
+        let prefix = kana.suffix(64)
+        guard prefix.count > 1 else { return false }
+        let glide = romaji.step(keys, at: start, final: true).0
+        if ["こんにゃ", "しんにゅ", "しんにょ"].contains(String(prefix.suffix(2)) + glide) { return true }
+
+        func wordEnd(_ stem: String, from offset: Int) -> Int {
+            var reading = stem
+            let first = stem.isEmpty ? "に" : stem
+            let userLimit = first.decomposedStringWithCanonicalMapping.unicodeScalars.first.map {
+                userScanLengths[$0, default: 0]
+            } ?? 0
+            var end = 0
+            var i = offset
+            var lookup = dictionary
+            while i < keys.count, i - start < 64, lookup != nil || reading.count < userLimit {
+                let (part, count) = romaji.step(keys, at: i, final: true)
+                guard !part.utf8.allSatisfy({ $0 < 128 }) else { break }
+                reading += part
+                i += count
+                if user[reading] != nil { return keys.count + 1 }
+                if let matches = lookup?.words(reading) {
+                    if !matches.words.isEmpty { end = i }
+                    if !matches.hasLonger { lookup = nil }
+                }
+            }
+            return end
+        }
+
+        var contracted = 0
+        var separated = 0
+        for index in prefix.indices.dropLast() {
+            let stem = String(prefix[index...])
+            contracted = max(contracted, wordEnd(stem, from: start))
+            separated = max(separated, wordEnd(stem, from: start + 1))
+        }
+        if contracted > 0, contracted >= separated { return true }
+        return wordEnd("", from: start) > separated
+    }
+
+    private func japaneseReading(_ input: ArraySlice<Character>) -> String? {
+        guard !input.contains(where: { $0.isUppercase || $0 == "_" }) else { return nil }
+        let kana = reading(String(input))
+        return kana.contains(where: { $0.isASCII && $0.isLetter }) ? nil : kana
+    }
+
+    private func particleBody(_ input: ArraySlice<Character>) -> Substring? {
+        guard let kana = japaneseReading(input),
+              let particle = Self.japaneseParticles.first(where: { kana.hasPrefix($0) }) else { return nil }
+        return kana.dropFirst(particle.count)
+    }
+
+    private func path(in raw: [Character], keys: [Character], firstSlash: Int?) -> Range<Int>? {
+        let componentStart = (raw.lastIndex(of: "/") ?? -1) + 1
+        let directories = [
+            "app", "build", "cache", "config", "desktop", "docs", "documents", "downloads", "etc", "home", "lib",
+            "logs", "log", "opt", "src", "tests", "test", "tmp", "usr", "var",
+        ]
+        func isPathCharacter(_ character: Character) -> Bool {
+            character.isASCII && (character.isLetter || character.isNumber || "-_.~/".contains(character))
+        }
+        func hasPathSuffix(after end: Int, minimumBody: Int = 0) -> Bool {
+            guard let body = particleBody(raw[end...]) else { return false }
+            var bodyCount = 0
+            for character in body where !"ー。、！？!?「」".contains(character) {
+                guard let scalar = character.unicodeScalars.first,
+                      (0x3041...0x3096).contains(scalar.value) || scalar.properties.isIdeographic else { return false }
+                bodyCount += 1
+            }
+            return bodyCount >= minimumBody
+        }
+        func pathRange(endingAt end: Int) -> Range<Int> {
+            if end < raw.count, let firstSlash {
+                for directory in directories where firstSlash > directory.count {
+                    let start = firstSlash - directory.count
+                    if raw[start..<firstSlash].elementsEqual(directory),
+                       let prefix = japaneseReading(raw[..<start]),
+                       Self.japaneseParticles.contains(where: { prefix.count >= $0.count + 2 && prefix.hasSuffix($0) }) {
+                        return start..<end
+                    }
+                }
+            }
+            return 0..<end
+        }
+
+        if raw[componentStart...].first == ".", raw[..<componentStart].allSatisfy(isPathCharacter) {
+            let dotfiles = [".env.example", ".env.local", ".env", ".gitignore", ".gitattributes", ".gitmodules",
+                            ".gitconfig", ".editorconfig", ".dockerignore", ".npmrc", ".bashrc", ".zshrc", ".profile"]
+            if let name = dotfiles.first(where: { raw[componentStart...].starts(with: $0) }) {
+                let end = componentStart + name.count
+                if end == raw.count || hasPathSuffix(after: end) { return pathRange(endingAt: end) }
+                if raw[componentStart...].allSatisfy(isPathCharacter) { return 0..<raw.count }
+            }
+        }
+        if let dot = raw.lastIndex(of: "."), componentStart < dot, raw[..<dot].allSatisfy(isPathCharacter) {
+            // Match longer extensions before their prefixes so only the suffix is read as Japanese.
+            let extensions = ["swiftinterface", "swiftmodule", "swiftdoc", "jsonnet", "jsonl", "swift", "toml",
+                              "yaml", "json", "html", "jpeg", "txt", "yml", "css", "csv", "pdf", "png", "jpg",
+                              "cpp", "tsx", "jsx", "log", "env", "md", "rb", "py", "js", "ts", "rs", "go"]
+            if let ext = extensions.first(where: { raw[(dot + 1)...].starts(with: $0) }) {
+                let end = dot + 1 + ext.count
+                if end == raw.count || hasPathSuffix(after: end) { return pathRange(endingAt: end) }
+            }
+        }
+        if firstSlash != nil, !raw[componentStart...].contains("."),
+           raw[..<componentStart].allSatisfy(isPathCharacter) {
+            for end in raw.indices.dropFirst(componentStart + 1) {
+                let previous = raw[end - 1]
+                guard isPathCharacter(previous) else { break }
+                let romajiSuffix = raw[end].isASCII
+                guard previous.isLetter else { continue }
+                let (first, _) = romaji.step(keys, at: end, final: true)
+                guard Self.japaneseParticles.contains(where: { $0.hasPrefix(first) }) else { continue }
+                let component = raw[componentStart..<end]
+                let needsLongerSuffix = romajiSuffix && !directories.contains(String(component).lowercased())
+                if hasPathSuffix(after: end, minimumBody: needsLongerSuffix ? 4 : 0),
+                   !needsLongerSuffix || japaneseReading(component) == nil {
+                    return pathRange(endingAt: end)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func identifier(in raw: [Character], keys: [Character], mixedCase: Bool) -> Range<Int>? {
+        guard !raw.contains(where: { "@\\:".contains($0) }) else { return nil }
+        let particles = Self.japaneseParticles
+        let firstSlash = raw.firstIndex(of: "/")
+        if let firstSlash, raw.starts(with: "//") || (raw.first != "." && raw[..<firstSlash].contains(".")) {
+            return nil
+        }
+        if firstSlash != nil || raw.contains(".") {
+            if let range = path(in: raw, keys: keys, firstSlash: firstSlash) { return range }
+            if firstSlash != nil { return nil }
+        }
+
+        for start in raw.indices where raw[start].isASCII && (raw[start].isUppercase || mixedCase) {
+            guard start == 0 || !raw[start - 1].isUppercase else { continue }
+            var ends: [Int] = []
+            var end = start
+            while end < raw.count, raw[end].isASCII,
+                  raw[end].isUppercase || raw[end].isNumber || raw[end] == "_" {
+                end += 1
+            }
+            if end - start >= 2, raw[end - 1] != "_" {
+                ends.append(end)
+                if end < raw.count, raw[end] == "." {
+                    end += 1
+                    let extensionStart = end
+                    while end < min(raw.count, extensionStart + 5), raw[end].isASCII,
+                          raw[end].isLowercase || raw[end].isNumber {
+                        end += 1
+                        ends.append(end)
+                    }
+                }
+            }
+            for word in Self.identifierWords[raw[start], default: []] where raw[start...].starts(with: word) {
+                let end = start + word.count
+                if Self.englishWords[word.lowercased()]?.text != word {
+                    guard end < raw.count else { continue }
+                    if start > 0 {
+                        guard let prefix = japaneseReading(raw[..<start]),
+                              prefix.hasSuffix("は") || prefix.hasSuffix("を") else { continue }
+                    }
+                }
+                ends.append(end)
+            }
+            guard !ends.isEmpty, let prefix = japaneseReading(raw[..<start]) else { continue }
+            for end in ends.sorted(by: >) {
+                guard let suffix = japaneseReading(raw[end...]) else { continue }
+                if particles.contains(where: { suffix.hasPrefix($0) && suffix.count > $0.count })
+                    || (suffix.isEmpty && prefix.count >= 3 && particles.contains(where: { prefix.hasSuffix($0) }))
+                    || (start == 0 && end == raw.count && raw[start..<end].contains(".")) {
+                    return start..<end
+                }
+            }
+        }
+        if let marker = raw.lastIndex(where: { $0 == "_" || ($0.isASCII && $0.isUppercase) }), marker > 0,
+           raw[marker] == "_" || raw[0].isLowercase,
+           raw[..<marker].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
+            var fallbackEnd: Int?
+            for end in raw[(marker + 1)...].dropFirst(raw[marker] == "_" ? 1 : 0).indices {
+                guard raw[end - 1].isASCII, raw[end - 1].isLetter || raw[end - 1].isNumber else { break }
+                let (first, _) = romaji.step(keys, at: end, final: true)
+                guard particles.contains(where: { $0.hasPrefix(first) }),
+                      let suffix = japaneseReading(raw[end...]),
+                      let particle = particles.first(where: { suffix.hasPrefix($0) }) else { continue }
+                let body = suffix.dropFirst(particle.count).trimmingCharacters(in: .punctuationCharacters)
+                guard let head = body.first, head != "を", head != "ん" else { continue }
+                if head.unicodeScalars.first?.properties.isIdeographic == true { return 0..<end }
+                let startsWithParticle = particles.contains(where: { body.hasPrefix($0) })
+                var word = ""
+                for (offset, character) in body.prefix(64).enumerated() {
+                    word.append(character)
+                    let matches = dictionary?.words(word)
+                    if offset > 0,
+                       Self.japanese[word] != nil || user[word] != nil || matches?.words.isEmpty == false {
+                        if !startsWithParticle || particle == "を" { return 0..<end }
+                        if fallbackEnd == nil { fallbackEnd = end }
+                        break
+                    }
+                    if matches?.hasLonger == false && user.isEmpty && dictionary?.hasConnections == true { break }
+                }
+            }
+            if let fallbackEnd { return 0..<fallbackEnd }
+        }
+        return nil
+    }
+
+    private static func previousSentenceTopics(in context: String) -> Set<Substring> {
+        func terminates(_ character: Character) -> Bool {
+            "。！？!?".contains(character)
+        }
+
+        func isKanji(_ character: Character) -> Bool {
+            character == "々" || character.unicodeScalars.first?.properties.isIdeographic == true
+        }
+
+        var start = context.endIndex
+        var length = 0
+        while start != context.startIndex {
+            let previous = context.index(before: start)
+            length += context[previous..<start].utf16.count
+            if length > 48 { break }
+            start = previous
+        }
+
+        let window = context[start...]
+        let line = window.lastIndex(where: \.isNewline).map { window[window.index(after: $0)...] } ?? window
+        guard let end = line.lastIndex(where: terminates) else { return [] }
+        let continuation = line[line.index(after: end)...]
+        let expectsNoun = continuation.hasSuffix("の")
+        guard continuation.utf16.count <= (expectsNoun ? 16 : 8) else { return [] }
+        var sentence = line[..<end]
+        while let last = sentence.last, terminates(last) { sentence = sentence.dropLast() }
+        if let boundary = sentence.lastIndex(where: terminates) {
+            sentence = sentence[sentence.index(after: boundary)...]
+        }
+        // The input controller may already have clipped the run at the window boundary.
+        if sentence.startIndex == start,
+           start == context.startIndex ? length == 48 : isKanji(context[context.index(before: start)]) {
+            if start == context.startIndex, let first = sentence.first?.unicodeScalars.first,
+               first.value == 0xFFFD || first.properties.isVariationSelector {
+                sentence = sentence.dropFirst()
+            }
+            sentence = sentence.drop(while: isKanji)
+        }
+        let runs = sentence.split(whereSeparator: { !isKanji($0) })
+        var topics = Set(runs.filter { $0.count >= 2 })
+        if expectsNoun,
+           let partitive = ["このうち", "そのうち", "これらのうち", "それらのうち"].first(where: continuation.hasPrefix),
+           continuation.dropFirst(partitive.count).first?.isNumber == true {
+            topics.formUnion(runs.lazy.filter { $0.count >= 4 }.map { $0.suffix(2) })
+        }
+        return topics
+    }
+
+    private static func hasPastNarrative(_ kana: String) -> Bool {
+        guard kana.hasPrefix("きのうは") else { return false }
+        var clause = kana.dropFirst(4)
+        while let last = clause.last, "。！？".contains(last) { clause = clause.dropLast() }
+        let ending = ["ました", "でした", "だった", "かった"].first { clause.hasSuffix($0) }
+        guard ending != nil || clause.hasSuffix("た") || clause.hasSuffix("んだ") || clause.hasSuffix("いだ") else { return false }
+        let predicate = clause.dropLast(ending?.count ?? 1)
+        if ending == "かった", predicate.count >= 2, !predicate.hasSuffix("な") { return true }
+        if ending == "ました", predicate.hasSuffix("あい") { return true }
+        if ending == "でした" || ending == "だった",
+           predicate.hasSuffix("やすみ") || ["はれ", "あめ", "くもり", "ゆき"].contains(predicate) { return true }
+
+        for index in predicate.indices.dropFirst(2) {
+            let tail = predicate[index...]
+            let particleLength: Int
+            if tail.hasPrefix("から") {
+                particleLength = 2
+            } else if "をとへがで".contains(predicate[index]) {
+                particleLength = 1
+            } else {
+                continue
+            }
+            let following = tail.dropFirst(particleLength)
+            if following.count >= 2, following.first != "ん" { return true }
+        }
+        return false
+    }
+
+    private enum Cue {
+        case publication, measurement, weather, cause, programmingLanguage, crossing, meal, choice, appointment
+
+        func preferredVerb(_ reading: String) -> (text: String, bonus: Int)? {
+            switch self {
+            case .appointment where reading == "あう": ("会う", 1600)
+            case .publication where reading.hasPrefix("のせ"): ("載せ" + reading.dropFirst(2), 200)
+            case .measurement where reading.hasPrefix("はか"): ("測" + reading.dropFirst(2), 700)
+            case .weather where reading.hasPrefix("ふ"): ("降" + reading.dropFirst(), 850)
+            case .crossing where reading.hasPrefix("わた") && reading.dropFirst(2).first.map({ "らりるれろっ".contains($0) }) == true:
+                ("渡" + reading.dropFirst(2), 500)
+            default: nil
+            }
+        }
+    }
+
+    private func consumeKana(_ prefix: String, in keys: [Character], at start: Int) -> Int? {
+        var remaining = prefix[...]
+        var index = start
+        while index < keys.count, !remaining.isEmpty {
+            let (part, length) = romaji.step(keys, at: index, final: true)
+            guard remaining.hasPrefix(part) else { return nil }
+            remaining = remaining.dropFirst(part.count)
+            index += length
+        }
+        return remaining.isEmpty ? index : nil
+    }
+
+    private func consumeModifier(in keys: [Character], at start: Int) -> Int? {
+        var modifier = ""
+        var index = start
+        var end: Int?
+        while index < keys.count {
+            let (part, length) = romaji.step(keys, at: index, final: true)
+            modifier += part
+            guard Usage.modifierPrefixes.contains(modifier) else { break }
+            index += length
+            if Usage.modifiers.contains(modifier) { end = index }
+        }
+        return end
+    }
+
+    private func preferredUsage(_ kana: String, in keys: [Character], from start: Int, to end: Int,
+                                context: String) -> (text: String, bonus: Int)? {
+        if start == 0, let number = Usage.hourNumbers[kana],
+           consumeKana("じかん", in: keys, at: end) != nil {
+            return (number, 5000)
+        }
+        guard let choices = Usage.byReading[kana] else { return nil }
+        if kana == "かい" {
+            guard end < keys.count, "たて".contains(romaji.step(keys, at: end, final: true).0) else { return nil }
+        }
+        let prefix = choices.contains { !$0.left.isEmpty } ? reading(String(keys[..<start].suffix(24))) : nil
+        let preceding = prefix.map { start < 8 ? String(context.suffix(8)) + $0 : $0 } ?? ""
+        func atBoundary(_ index: Int) -> Bool {
+            index == keys.count || "、。！？,.!?".contains(keys[index])
+        }
+        func match(before: String?, after: (particle: Character, end: Int)?) -> (text: String, bonus: Int)? {
+            for choice in choices {
+                let follows = choice.follows(preceding) || before.map(choice.follows) == true
+                if choice.requireBoth && !follows { continue }
+                if follows && !choice.requireBoth && (!choice.atPhraseEnd || atBoundary(end)) {
+                    return (choice.text, 3600)
+                }
+                for clue in choice.right {
+                    if let next = consumeKana(clue, in: keys, at: end), !choice.atPhraseEnd || atBoundary(next) {
+                        return (choice.text, 3600)
+                    }
+                    if let after, clue.first == after.particle, clue.count > 1,
+                       let next = consumeKana(String(clue.dropFirst()), in: keys, at: after.end),
+                       !choice.atPhraseEnd || atBoundary(next) {
+                        return (choice.text, 3600)
+                    }
+                }
+            }
+            return nil
+        }
+        if let direct = match(before: nil, after: nil) { return direct }
+        let beforeModifier = prefix.flatMap {
+            Usage.beforeModifier(start <= 24 ? context + $0 : $0).map(String.init)
+        }
+        var afterModifier: (particle: Character, end: Int)?
+        if end < keys.count, choices.contains(where: { !$0.right.isEmpty }) {
+            let (particle, length) = romaji.step(keys, at: end, final: true)
+            if particle.count == 1, let first = particle.first, Usage.modifierParticles.contains(first),
+               let next = consumeModifier(in: keys, at: end + length), next < keys.count,
+               consumeModifier(in: keys, at: next) == nil {
+                afterModifier = (first, next)
+            }
+        }
+        guard beforeModifier != nil || afterModifier != nil else { return nil }
+        return match(before: beforeModifier, after: afterModifier)
+    }
+
+    private func everydayPreference(for reading: String, after end: Int, in keys: [Character], cue: Cue?) -> (text: String, bonus: Int)? {
+        guard end < keys.count else { return nil }
+        switch reading {
+        case "しよ" where cue == .choice || cue == .appointment:
+            guard var following = consumeKana("う", in: keys, at: end) else { return nil }
+            if following < keys.count {
+                let (particle, length) = romaji.step(keys, at: following, final: true)
+                if "かねよ".contains(particle) { following += length }
+            }
+            if following == keys.count || "。！？!?、」".contains(romaji.step(keys, at: following, final: true).0) {
+                return ("しよ", 650)
+            }
+        case "かど":
+            let (particle, length) = romaji.step(keys, at: end, final: true)
+            guard particle == "を" || particle == "で" else { return nil }
+            let following = end + length
+            let turn = consumeKana("みぎに", in: keys, at: following)
+                ?? consumeKana("ひだりに", in: keys, at: following) ?? following
+            if let stem = consumeKana("まが", in: keys, at: turn), stem < keys.count,
+               "らりるれろっ".contains(romaji.step(keys, at: stem, final: true).0) {
+                return ("角", 450)
+            }
+        case "は":
+            if let following = consumeKana("がいた", in: keys, at: end), following < keys.count,
+               "いかくけ".contains(romaji.step(keys, at: following, final: true).0) {
+                return ("歯", 550)
+            }
+        default: break
+        }
+        return nil
+    }
+
+    private static let programmingLanguages: Set<String> = [
+        "Swift", "Ruby", "Python", "JavaScript", "TypeScript", "Rust", "Kotlin", "Java", "Scala", "Clojure",
+        "Elixir", "Erlang", "Haskell", "Perl", "PHP", "Zig", "Go", "SQL",
+    ]
+
+    private func programmingNounBoundary(_ keys: [Character], after end: Int) -> Bool {
+        if end == keys.count { return true }
+        let (next, length) = romaji.step(keys, at: end, final: true)
+        if "。！？、」".contains(next) { return true }
+        guard next == "を" else { return false }
+        let following = end + length
+        return following == keys.count || romaji.step(keys, at: following, final: true).0.first?.isASCII == false
+    }
+
+    private static let nounCues: [String: (noun: String, particle: String, cue: Cue)] = [
+        "れい": ("例", "を", .publication),
+        "きじ": ("記事", "を", .publication),
+        "しゃしん": ("写真", "を", .publication),
+        "がぞう": ("画像", "を", .publication),
+        "しようりょう": ("使用量", "を", .measurement),
+        "おんど": ("温度", "を", .measurement),
+        "きょり": ("距離", "を", .measurement),
+        "しんちょう": ("身長", "を", .measurement),
+        "そくど": ("速度", "を", .measurement),
+        "ながさ": ("長さ", "を", .measurement),
+        "ふかさ": ("深さ", "を", .measurement),
+        "あめ": ("雨", "が", .weather),
+        "ゆき": ("雪", "が", .weather),
+        "ふぐあい": ("不具合", "の", .cause),
+        "じこ": ("事故", "の", .cause),
+        "こしょう": ("故障", "の", .cause),
+        "えらー": ("エラー", "の", .cause),
+        "しょうがい": ("障害", "の", .cause),
+        "はし": ("橋", "を", .crossing),
+        "おうだんほどう": ("横断歩道", "を", .crossing),
+        "どうろ": ("道路", "を", .crossing),
+        "こうさてん": ("交差点", "を", .crossing),
+        "なに": ("何", "に", .choice),
+        "どれ": ("どれ", "に", .choice),
+        "どちら": ("どちら", "に", .choice),
+        "どっち": ("どっち", "に", .choice),
+        "おひる": ("お昼", "は", .meal),
+        "あさごはん": ("朝ごはん", "は", .meal),
+        "ごはん": ("ご飯", "は", .meal),
+        "ばんごはん": ("晩ごはん", "は", .meal),
+        "ゆうはん": ("夕飯", "は", .meal),
+        "ちょうしょく": ("朝食", "は", .meal),
+        "ちゅうしょく": ("昼食", "は", .meal),
+        "ゆうしょく": ("夕食", "は", .meal),
+    ]
+
+    private func edges(_ input: String, context: String, reachableOnly: Bool = false,
+                       lookups: inout Mozc.Lookups?) -> ([Character], [[Edge]]) {
+        let raw = Array(input)
+        let keys = normalized(raw)
+        var graph = [[Edge]](repeating: [], count: raw.count)
+        guard !raw.isEmpty else { return (raw, graph) }
+        let n = raw.count
+        let bias = min(max(-5000, englishBias), 5000)
+        let mixedCase = zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
+        let identifier = n <= 256 ? identifier(in: raw, keys: keys, mixedCase: mixedCase) : nil
+        let literal = input.contains(where: { "_/@\\:".contains($0) }) || mixedCase
+        if (literal && identifier == nil) || n > 256 {
+            graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
+            if let date = Self.date(input) {
+                graph[0].append(Edge(end: n, word: Word(text: date, cost: 100)))
+            }
+            return (raw, graph)
+        }
+        let topics = dictionary == nil ? [] : Self.previousSentenceTopics(in: context)
+        let usageContext = String(context.suffix(12))
+        let kana = reading(input)
+        let date = identifier == nil ? Self.spokenDate(kana) : nil
+        let prefersYesterday = dictionary != nil && !topics.contains("機能") && Self.hasPastNarrative(kana)
+        func words(_ reading: String, in lexicon: Mozc) -> (words: [Word], hasLonger: Bool) {
+            lookups?.words(reading, in: lexicon) ?? lexicon.words(reading)
+        }
+        var reachable = [Bool](repeating: !reachableOnly, count: n + 1)
+        reachable[0] = true
+        var cues: [Int: Cue] = [:]
+        func addLanguageCue(_ word: String, endingAt end: Int, in keys: [Character]) {
+            guard dictionary != nil, end < keys.count, Self.programmingLanguages.contains(word),
+                  user[word.lowercased()] == nil, user["no"] == nil, user["の"] == nil else { return }
+            let (particle, length) = romaji.step(keys, at: end, final: true)
+            if particle == "の", end + length < keys.count { cues[end + length] = .programmingLanguage }
+        }
+        let prefixKeys = identifier.map { Array(keys[..<$0.lowerBound]) } ?? keys
+        for i in keys.indices where reachable[i] {
+            var hasUserOverride = false
+            var bonuses: [(index: Int, amount: Int)] = []
+            let cue = cues[i]
+            var alternatives: [Edge] = []
+
+            func addAlternative(_ end: Int, _ word: Word, costAdjustment: Int) {
+                let adjusted = Word(text: word.text, cost: word.cost + costAdjustment, left: word.left, right: word.right)
+                alternatives.append(Edge(end: end, word: adjusted))
+            }
+            func add(_ end: Int, _ word: Word) {
+                reachable[end] = true
+                graph[i].append(Edge(end: end, word: word))
+            }
+
+            func addUserWords(_ reading: String, endingAt end: Int) {
+                for word in user[reading, default: []] {
+                    hasUserOverride = true
+                    add(end, Word(text: word, cost: -500))
+                }
+            }
+
+            func addFallbackWords(_ kana: String, endingAt end: Int) {
+                guard dictionary?.hasConnections != true, let choices = Self.japanese[kana] else { return }
+                for (index, text) in choices.enumerated() {
+                    add(end, Word(text: text, cost: 800 + index * 100))
+                }
+            }
+
+            if let identifier, identifier.contains(i) {
+                if i == identifier.lowerBound {
+                    let word = String(raw[identifier])
+                    add(identifier.upperBound, Word(text: word, cost: 0))
+                    addLanguageCue(word, endingAt: identifier.upperBound, in: keys)
+                }
+                continue
+            }
+            let keys = i < prefixKeys.count ? prefixKeys : keys
+            let n = keys.count
+            if let first = keys[i].asciiValue, keys[i].isLetter {
+                var key = ""
+                let userMaxLength = min(32, userScanLengths[Unicode.Scalar(first), default: 0])
+                let englishMaxLength: Int
+                if i + 1 < n, let second = keys[i + 1].asciiValue {
+                    englishMaxLength = Self.englishScanLengths[UInt16(first) << 8 | UInt16(second), default: 1]
+                } else {
+                    englishMaxLength = 1
+                }
+                for j in i..<min(n, i + max(userMaxLength, englishMaxLength)) {
+                    guard keys[j].isASCII && keys[j].isLetter else { break }
+                    key.append(keys[j])
+                    if let word = Self.englishWords[key] {
+                        let uppercase = raw[i].isUppercase
+                        let end = j + 1
+                        if uppercase || (!Self.romajiEnglish.whole.contains(key)
+                            && !Self.continuesKana(key, at: i, end: end, in: keys))
+                            || (i == 0 && end < n && key == "rake"
+                                && particleBody(raw[end..<n])?.isEmpty == false) {
+                            let bonus = uppercase || (i == 0 && context.last?.isASCII == true) ? 500 : 0
+                            let noun = key == "ai" && !uppercase ? aiNoun : nil
+                            let ambiguityCost = noun == nil ? 0 : 500
+                            add(end, Word(text: word.text, cost: word.cost - bias - bonus + ambiguityCost,
+                                            left: noun?.left ?? 0, right: noun?.right ?? 0))
+                            addLanguageCue(word.text, endingAt: end, in: keys)
+                        }
+                    }
+                    if let correction = Self.corrections[key] {
+                        if let dictionary, correction.text.first?.isASCII == false,
+                           let exact = words(reading(key), in: dictionary).words.min(by: { $0.cost < $1.cost }),
+                           exact.text.unicodeScalars.contains(where: { $0.properties.isIdeographic }) {
+                            add(j + 1, Word(text: correction.text, cost: max(correction.cost, exact.cost + 100),
+                                            left: exact.left, right: exact.right))
+                        } else {
+                            add(j + 1, correction)
+                        }
+                    }
+                    if j - i < userMaxLength { addUserWords(key, endingAt: j + 1) }
+                }
+            }
+            var kana = ""
+            var lookup = dictionary
+            var j = i
+            var previous = i
+            var userRemaining = 0
+            while j < n, j - i < 64 {
+                let (part, length) = romaji.step(keys, at: j, final: true)
+                let end = j + length
+                if part.utf8.allSatisfy({ $0 < 128 }) {
+                    if i == j {
+                        add(end, Word(text: String(raw[i]), cost: keys[i].isLetter ? 9000 : 800))
+                        var k = end
+                        while k < n, keys[k].isLetter, keys[k].isASCII,
+                              romaji.step(keys, at: k, final: true).0.first?.isASCII == true {
+                            k += 1
+                        }
+                        if k > end, !romaji.prefixes.contains(String(keys[i..<k])) {
+                            add(k, Word(text: String(raw[i..<k]), cost: 5000 - bias))
+                        }
+                    }
+                    break
+                }
+                if length == 3, keys[j] == "n", keys[j + 1] == "y",
+                   let glide = Self.nasalGlides[part] {
+                    let alreadyNasal = j == previous + 1 && keys[previous] == "n" && kana.hasSuffix("ん")
+                    var variant = kana + (alreadyNasal ? "" : "ん") + glide
+                    var variantEnd = end
+                    var variantLookup = lookup
+                    while variantEnd - i <= 64 {
+                        if alreadyNasal {
+                            addUserWords(variant, endingAt: variantEnd)
+                            addFallbackWords(variant, endingAt: variantEnd)
+                        }
+                        if !hasUserOverride, let lexicon = variantLookup {
+                            let matches = words(variant, in: lexicon)
+                            for word in matches.words {
+                                addAlternative(variantEnd, word, costAdjustment: 2700)
+                            }
+                            if !matches.hasLonger { variantLookup = nil }
+                        } else {
+                            variantLookup = nil
+                        }
+                        guard variantEnd < n, variantLookup != nil || (alreadyNasal &&
+                            (userRemaining > 0 || dictionary?.hasConnections != true)) else { break }
+                        let (suffix, count) = romaji.step(keys, at: variantEnd, final: true)
+                        guard !suffix.utf8.allSatisfy({ $0 < 128 }) else { break }
+                        variant += suffix
+                        variantEnd += count
+                    }
+                }
+                kana += part
+                if i == j {
+                    add(end, Word(text: part, cost: 7500))
+                    let katakana = part.kana(offset: 96)
+                    if katakana != part { add(end, Word(text: katakana, cost: 7800)) }
+                    if !userScanLengths.isEmpty,
+                       let first = part.decomposedStringWithCanonicalMapping.unicodeScalars.first {
+                        // A subsequent piece can reorder leading combining marks.
+                        userRemaining = first.properties.canonicalCombiningClass == .notReordered
+                            ? userScanLengths[first, default: 0] : Int.max
+                    }
+                }
+                if userRemaining > 0 {
+                    // The scalar count of each piece is a lower bound on its decomposed length.
+                    userRemaining -= part.unicodeScalars.count
+                    if userRemaining >= 0 { addUserWords(kana, endingAt: end) }
+                }
+                if let lexicon = lookup {
+                    let matches = words(kana, in: lexicon)
+                    if end + 1 < n, !hasUserOverride, !matches.words.isEmpty {
+                        if let match = Self.nounCues[kana], matches.words.contains(where: { $0.text == match.noun }) {
+                            let (particle, length) = romaji.step(keys, at: end, final: true)
+                            if particle == match.particle { cues[end + length] = match.cue }
+                        }
+                        if cue == .meal, let following = consumeKana("に", in: keys, at: end), following < n {
+                            cues[following] = .choice
+                        }
+                    }
+                    let preference = matches.words.isEmpty ? nil : cue?.preferredVerb(kana)
+                        ?? everydayPreference(for: kana, after: end, in: keys, cue: cue)
+                        ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext)
+                    if kana == "けんしん", let preference, preference.text == "健診",
+                       !matches.words.contains(where: { $0.text == preference.text }),
+                       let exam = matches.words.first(where: { $0.text == "検診" }) {
+                        let checkup = Word(text: preference.text, cost: exam.cost, left: exam.left, right: exam.right)
+                        addAlternative(end, checkup, costAdjustment: -preference.bonus)
+                    }
+                    if cue == .cause, kana == "げんにん", keys[i..<end].starts(with: "gennin"),
+                       end == n || "はがをにでのともへ。！？、".contains(romaji.step(keys, at: end, final: true).0),
+                       let cause = words("げんいん", in: lexicon).words.first(where: { $0.text == "原因" }) {
+                        addAlternative(end, cause, costAdjustment: 500)
+                    }
+                    let programmingNoun = cue == .programmingLanguage && (kana == "こうど" || kana == "かた")
+                        && programmingNounBoundary(keys, after: end)
+                    if programmingNoun, kana == "こうど", keys[i..<end].elementsEqual("koudo"),
+                       let code = words("こーど", in: lexicon).words.first(where: { $0.text == "コード" }) {
+                        addAlternative(end, code, costAdjustment: -500)
+                    }
+                    let prefersType = programmingNoun && kana == "かた" && keys[i..<end].elementsEqual("kata")
+                    var prefersMeet = false
+                    if kana == "あい", end < n {
+                        let (next, length) = romaji.step(keys, at: end, final: true)
+                        let following = end + length
+                        prefersMeet = next == "た" && following < n && romaji.step(keys, at: following, final: true).0 == "い"
+                    }
+                    for word in matches.words {
+                        if prefersMeet, word.text == "会い" {
+                            bonuses.append((graph[i].count, 800))
+                        } else if i == 0, topics.contains(word.text[...]) {
+                            bonuses.append((graph[i].count, 2300))
+                        } else if i == 0, prefersYesterday, kana == "きのう", word.text == "昨日" {
+                            bonuses.append((graph[i].count, 1100))
+                        } else if prefersType, word.text == "型" {
+                            bonuses.append((graph[i].count, 3300))
+                        } else if let preference, word.text == preference.text {
+                            bonuses.append((graph[i].count, preference.bonus))
+                        }
+                        add(end, word)
+                    }
+                    if !matches.hasLonger { lookup = nil }
+                }
+                addFallbackWords(kana, endingAt: end)
+                previous = j
+                j = end
+                if dictionary?.hasConnections == true && lookup == nil && userRemaining <= 0 { break }
+            }
+            if !hasUserOverride {
+                if i == 0, let date, let end = consumeKana(date.reading, in: keys, at: i) {
+                    let day = dictionary.flatMap { words("ついたち", in: $0).words.first { $0.text == "1日" } }
+                    add(end, Word(text: date.text, cost: 100, left: day?.left ?? 0, right: day?.right ?? 0))
+                    if let following = consumeKana("に", in: keys, at: end), following < n {
+                        cues[following] = .appointment
+                    }
+                }
+                for edge in alternatives { add(edge.end, edge.word) }
+                for (index, bonus) in bonuses {
+                    let word = graph[i][index].word
+                    graph[i][index].word = Word(text: word.text, cost: word.cost - bonus,
+                                                left: word.left, right: word.right)
+                }
+            }
+        }
+        let letters = kana.filter { $0.isASCII && $0.isLetter }
+        let pending = !letters.isEmpty && letters.count < kana.count && kana.hasSuffix(letters)
+            && romaji.prefixes.contains(letters.lowercased())
+        let opaque = !letters.isEmpty && !pending
+        let penalty = dictionary == nil ? 0 : kana.count * 4500
+        let rawCost = identifier == nil && opaque && letters.count * 2 > kana.count ? 4500 : 18000 + penalty
+        let kanaCost = opaque ? 16000 + penalty : (pending ? 7000 : 12000) + penalty
+        var fallback = [Word(text: input, cost: rawCost - bias)]
+        if identifier == nil {
+            fallback.append(Word(text: kana, cost: kanaCost))
+            fallback.append(Word(text: kana.kana(offset: 96), cost: kanaCost + 500))
+        }
+        for word in fallback {
+            graph[0].append(Edge(end: n, word: word))
+        }
+        return (raw, graph)
+    }
+
+    public func candidates(_ input: String, context: String = "", limit: Int = 9) -> [Candidate] {
+        var lookups: Mozc.Lookups?
+        return candidates(input, context: context, limit: limit, lookups: &lookups)
+    }
+
+    func candidates(_ input: String, context: String, limit: Int, lookups: inout Mozc.Lookups?) -> [Candidate] {
+        guard !input.isEmpty, limit > 0 else { return [] }
+        let (raw, graph) = edges(input, context: context, reachableOnly: true, lookups: &lookups)
+        let end = graph.count
+
+        struct Key: Hashable {
+            let position: Int
+            let right: Int
+            let text: String
+        }
+        struct Prefix {
+            let position: Int
+            let parent: Int
+            let edge: Int
+            let text: String
+        }
+        struct Path {
+            let parent: Int
+            let edge: Int
+            let end: Int
+            let cost: Int
+            let estimate: Int
+            let order: Int
+
+            func precedes(_ other: Path) -> Bool {
+                (estimate, -end, order) < (other.estimate, -other.end, other.order)
+            }
+        }
+
+        func search(_ matrix: UnsafeRawBufferPointer, _ width: Int) -> [Candidate] {
+            func connection(_ right: Int, _ left: Int) -> Int {
+                guard UInt(bitPattern: right) < width, UInt(bitPattern: left) < width else { return 0 }
+                let bytes = matrix.loadUnaligned(fromByteOffset: 4 * (right * width + left), as: Int32.self)
+                return Int(Int32(littleEndian: bytes))
+            }
+
+            var remainingCostByRightPOS = [[Int: Int]](repeating: [:], count: end + 1)
+            remainingCostByRightPOS[0][0] = 0
+            for row in graph {
+                for edge in row {
+                    let right = width == 0 ? 0 : edge.word.right
+                    remainingCostByRightPOS[edge.end][right] = edge.end == end ? connection(right, 0) : 0
+                }
+            }
+            for i in graph.indices.reversed() where !remainingCostByRightPOS[i].isEmpty {
+                var byLeft: [Int: Int] = [:]
+                for edge in graph[i] {
+                    let right = width == 0 ? 0 : edge.word.right
+                    guard let rest = remainingCostByRightPOS[edge.end][right] else { continue }
+                    let left = width == 0 ? 0 : edge.word.left
+                    byLeft[left] = min(byLeft[left, default: .max], edge.word.cost + rest)
+                }
+                var costs: [Int: Int] = [:]
+                for right in remainingCostByRightPOS[i].keys {
+                    var cheapest = Int.max
+                    for (left, cost) in byLeft {
+                        cheapest = min(cheapest, cost + connection(right, left))
+                    }
+                    if cheapest != .max { costs[right] = cheapest }
+                }
+                remainingCostByRightPOS[i] = costs
+            }
+
+            var prefixes = [Prefix(position: 0, parent: 0, edge: 0, text: "")]
+            var settled = Set<Key>()
+            var pending: [Path] = []
+            var order = 0
+
+            func enqueue(_ position: Int, _ right: Int, _ cost: Int) {
+                let parent = prefixes.count - 1
+                for (index, edge) in graph[position].enumerated() {
+                    let nextRight = width == 0 ? 0 : edge.word.right
+                    guard let rest = remainingCostByRightPOS[edge.end][nextRight] else { continue }
+                    let nextCost = cost + edge.word.cost + connection(right, edge.word.left)
+                    let path = Path(parent: parent, edge: index, end: edge.end, cost: nextCost,
+                                    estimate: nextCost + rest, order: order)
+                    order += 1
+                    var child = pending.count
+                    pending.append(path)
+                    while child > 0 {
+                        let above = (child - 1) / 2
+                        guard path.precedes(pending[above]) else { break }
+                        pending[child] = pending[above]
+                        child = above
+                    }
+                    pending[child] = path
+                }
+            }
+
+            enqueue(0, 0, 0)
+            var result = [Candidate]()
+            while let path = pending.first {
+                let last = pending.removeLast()
+                if !pending.isEmpty {
+                    var parent = 0
+                    while 2 * parent + 1 < pending.count {
+                        var child = 2 * parent + 1
+                        if child + 1 < pending.count, pending[child + 1].precedes(pending[child]) {
+                            child += 1
+                        }
+                        guard pending[child].precedes(last) else { break }
+                        pending[parent] = pending[child]
+                        parent = child
+                    }
+                    pending[parent] = last
+                }
+
+                let prefix = prefixes[path.parent]
+                let edge = graph[prefix.position][path.edge]
+                let right = width == 0 || path.end == end ? 0 : edge.word.right
+                let text = prefix.text + edge.word.text
+                guard settled.insert(Key(position: path.end, right: right, text: text)).inserted else { continue }
+                if path.end == end {
+                    var segments = [edge.segment(from: prefix.position, in: raw, input: input)]
+                    var parent = path.parent
+                    while parent != 0 {
+                        let prefix = prefixes[parent]
+                        parent = prefix.parent
+                        let start = prefixes[parent].position
+                        segments.append(graph[start][prefix.edge].segment(from: start, in: raw, input: input))
+                    }
+                    result.append(Candidate(segments: segments.reversed(), cost: path.estimate))
+                    if result.count == limit { break }
+                    continue
+                }
+                prefixes.append(Prefix(position: path.end, parent: path.parent, edge: path.edge, text: text))
+                enqueue(path.end, right, path.cost)
+            }
+            return result
+        }
+
+        return dictionary?.withConnectionMatrix(search) ?? search(UnsafeRawBufferPointer(start: nil, count: 0), 0)
+    }
+
+    private static func date(_ input: String) -> String? {
+        let parts = input.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 3, let year = Int(parts[0]), (1...9999).contains(year),
+              let month = Int(parts[1]), let day = Int(parts[2]),
+              (1...12).contains(month), (1...31).contains(day) else { return nil }
+        return calendarDate(year: year, month: month, day: day)
+    }
+
+    private static func calendarDate(year: Int?, month: Int, day: Int) -> String? {
+        let leapYear = 2000
+        let parts = DateComponents(year: year ?? leapYear, month: month, day: day)
+        guard parts.isValidDate(in: Calendar(identifier: .gregorian)) else { return nil }
+        return (year.map { "\($0)年" } ?? "") + "\(month)月\(day)日"
+    }
+
+    private static let dateNumbers: [String: Int] = {
+        let tens = ["", "じゅう", "にじゅう", "さんじゅう", "よんじゅう", "ごじゅう",
+                    "ろくじゅう", "ななじゅう", "はちじゅう", "きゅうじゅう"]
+        let units = ["": 0, "いち": 1, "に": 2, "さん": 3, "よ": 4, "よん": 4, "ご": 5,
+                     "ろく": 6, "しち": 7, "なな": 7, "はち": 8, "く": 9, "きゅう": 9]
+        var numbers = [String: Int]()
+        for (index, prefix) in tens.enumerated() {
+            for (unit, value) in units { numbers[prefix + unit] = index * 10 + value }
+        }
+        return numbers
+    }()
+
+    private static let dateDays: [String: Int] = {
+        var days = ["ついたち": 1, "ふつか": 2, "みっか": 3, "よっか": 4, "いつか": 5, "むいか": 6,
+                    "なのか": 7, "ようか": 8, "ここのか": 9, "とおか": 10, "じゅうよっか": 14,
+                    "はつか": 20, "にじゅうよっか": 24]
+        for (number, value) in dateNumbers where value == 1 || (11...31).contains(value) {
+            days[number + "にち"] = value
+        }
+        return days
+    }()
+
+    private static func spokenDate(_ kana: String) -> (reading: String, text: String)? {
+        guard kana.utf8.count >= 15, let marker = kana.firstRange(of: "がつ") else { return nil }
+        var monthReading = kana[..<marker.lowerBound]
+        var year: Int?
+        if let separator = monthReading.firstRange(of: "ねん") {
+            let number = monthReading[..<separator.lowerBound]
+            let prefix = number.hasPrefix("にせん") ? "にせん" : "せんきゅうひゃく"
+            guard number.hasPrefix(prefix), let suffix = dateNumbers[String(number.dropFirst(prefix.count))] else { return nil }
+            year = (prefix == "にせん" ? 2000 : 1900) + suffix
+            monthReading = monthReading[separator.upperBound...]
+        }
+        let rest = kana[marker.upperBound...]
+        guard let month = monthReading == "し" ? 4 : dateNumbers[String(monthReading)], (1...12).contains(month),
+              let (reading, day) = dateDays.first(where: { rest.hasPrefix($0.key) }),
+              !rest.dropFirst(reading.count).hasPrefix("かん"),
+              let text = calendarDate(year: year, month: month, day: day) else { return nil }
+        return (String(kana[..<marker.upperBound]) + reading, text)
+    }
+
+    private static let englishWithCorrections = """
+    GitHub push Swift git pull commit code test API macOS Apple Google English Hello world
+    tir Ruby Python JavaScript TypeScript Markdown Slack Xcode mac Linux Windows iOS
+    branch main build merge request file open issue server client terminal editor app
+    review update software project email read write web cloud SwiftUI AI ChatGPT
+    """.split(whereSeparator: \.isWhitespace).map(String.init)
+
+    private static let additionalEnglish = """
+    Rails Bundler gem rake Gemfile Rakefile RSpec RuboCop Minitest Sinatra Hanami Sidekiq Puma RubyGems
+    rbenv asdf mise Prism Rubinius RubyMine ActiveRecord Hotwire Turbo Zeitwerk YJIT mruby
+    PostgreSQL MySQL SQLite Redis Docker Dockerfile Kubernetes Terraform Ansible Jenkins
+    Bash zsh fish PowerShell Homebrew npm pnpm yarn Vite Webpack Node React Vue Angular
+    Svelte NextJS Deno Rust Cargo Kotlin Java Scala Clojure Elixir Erlang Haskell Perl PHP Zig Go
+    GraphQL REST HTTP HTTPS DNS JSON YAML TOML XML CSV TSV HTML CSS SQL TCP UDP TLS SSH UUID URL
+    CLI SDK PDF UTF CPU GPU SSHFS CI CD UI UX PR QA IDE DB VM IP OS
+    README CHANGELOG Makefile license lockfile config env log package plugin library framework
+    curl wget grep ripgrep awk sed chmod chown mkdir rmdir rsync sudo tmux vim emacs neovim
+    fetch checkout clone rebase stash diff status revert reset remote upstream tag
+    debug deploy restart release version patch upgrade install uninstall import export class
+    function method module interface protocol struct enum callback exception error warning
+    fix feature refactor parser format lint suite worker queue handler middleware endpoint
+    schema migration index query cache proxy session token timeout retry fallback default flag
+    frontend backend repository source script console manager runtime compiler benchmark
+    Chrome Firefox Safari Edge VSCode IntelliJ Cursor Codex Claude Gemini Copilot Zoom Teams
+    Notion Figma Discord Outlook Gmail Excel PowerPoint Word Keynote Numbers Pages Finder
+    spreadsheet document slide presentation meeting agenda minutes calendar schedule deadline
+    task ticket report summary screenshot attachment feedback draft comment approval invoice
+    irb iPhone
+    """.split(whereSeparator: \.isWhitespace).map(String.init)
+
+    private static let english = englishWithCorrections + additionalEnglish
+
+    private static let identifierWords = Dictionary(grouping: english.map { word in
+        word.contains(where: \.isUppercase) ? word : word.prefix(1).uppercased() + word.dropFirst()
+    }, by: { $0[$0.startIndex] })
+
+    private static func continuesKana(_ key: String, at start: Int, end: Int, in keys: [Character]) -> Bool {
+        guard end < keys.count, let offset = Self.romajiEnglish.pending[key] else { return false }
+        // Use the same boundary rules with and without a dictionary.
+        let (kana, _) = Romaji.standard.step(keys, at: start + offset, final: true)
+        return !kana.utf8.allSatisfy { $0 < 128 }
+    }
+
+    private static let romajiEnglish: (whole: Set<String>, pending: [String: Int]) = {
+        // The installed romaji table also maps these abbreviations to kana.
+        var whole: Set<String> = ["ci", "qa"]
+        var pending: [String: Int] = [:]
+        for word in additionalEnglish where word.count <= 6 {
+            let key = word.lowercased()
+            let keys = Array(key)
+            var i = 0
+            while i < keys.count {
+                let (kana, count) = Romaji.standard.step(keys, at: i, final: true)
+                if kana.utf8.allSatisfy({ $0 < 128 }) { break }
+                i += count
+            }
+            if i == keys.count {
+                whole.insert(key)
+            } else if keys.count - i < 4 {
+                pending[key] = i
+            }
+        }
+        return (whole, pending)
+    }()
+
+    private static let englishWords = Dictionary(uniqueKeysWithValues: english.enumerated().map {
+        ($0.element.lowercased(), Word(text: $0.element, cost: 1000 + $0.offset * 5))
+    })
+
+    private static let englishScanLengths: [UInt16: Int] = {
+        var lengths: [UInt16: Int] = [:]
+        for words in [englishWords.keys, corrections.keys] {
+            for word in words {
+                var bytes = word.utf8.makeIterator()
+                guard let first = bytes.next(), let second = bytes.next() else { continue }
+                let prefix = UInt16(first) << 8 | UInt16(second)
+                lengths[prefix] = max(lengths[prefix, default: 1], min(32, word.count))
+            }
+        }
+        return lengths
+    }()
+
+    private static let corrections: [String: Word] = {
+        var variants: [String: Word] = [:]
+        let layout = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        let japaneseKeys = [
+            ("onegaisimasu", "お願いします"), ("onegaishimasu", "お願いします"),
+            ("arigatou", "ありがとう"), ("konnichiha", "こんにちは"),
+            ("nihongo", "日本語"), ("henkan", "変換"), ("nyuuryoku", "入力"),
+        ]
+        for (key, text) in japaneseKeys + englishWithCorrections.map({ ($0.lowercased(), $0) }) where key.count >= 4 {
+            let chars = Array(key)
+            for i in chars.indices {
+                func record(_ value: [Character]) {
+                    if value != chars { variants[String(value)] = Word(text: text, cost: 4000) }
+                }
+                var copy = chars
+                if i > 0 {
+                    copy.swapAt(i - 1, i)
+                    record(copy)
+                }
+                if "aiueo".contains(chars[i]) {
+                    copy = chars
+                    copy.remove(at: i)
+                    record(copy)
+                    copy = chars
+                    copy.insert(chars[i], at: i)
+                    record(copy)
+                }
+                for row in layout where row.contains(chars[i]) {
+                    let keys = Array(row)
+                    for j in keys.indices where keys[j] == chars[i] {
+                        for neighbor in [j - 1, j + 1] where keys.indices.contains(neighbor) {
+                            copy = chars
+                            copy[i] = keys[neighbor]
+                            record(copy)
+                        }
+                    }
+                }
+            }
+        }
+        return variants
+    }()
+
+    private static let japanese: [String: [String]] = {
+        let rows = """
+        きょう 今日 京 強 教
+        あした 明日
+        きのう 昨日 機能
+        あさ 朝
+        ひる 昼
+        よる 夜
+        いま 今
+        ひ 日 火
+        つき 月
+        じかん 時間
+        にほん 日本
+        にほんご 日本語
+        にっぽん 日本
+        えいご 英語
+        かんじ 漢字 感じ 幹事
+        へんかん 変換 返還
+        きにゅう 記入
+        きんゆ 禁輸
+        きんゆう 金融
+        きんよう 金曜
+        きんようび 金曜日
+        ぶんや 分野
+        ほんや 本屋
+        にゅうりょく 入力
+        もじ 文字
+        じしょ 辞書
+        かいはつ 開発
+        せっけい 設計
+        じっそう 実装
+        ぷろぐらむ プログラム
+        こーど コード
+        てすと テスト
+        てんき 天気
+        はれ 晴れ
+        あめ 雨 飴
+        はし 橋 箸 端
+        ねこ 猫
+        いぬ 犬
+        すし 寿司
+        とうきょう 東京
+        きょうと 京都
+        おおさか 大阪
+        えき 駅
+        でんしゃ 電車
+        しごと 仕事
+        がっこう 学校
+        かいしゃ 会社
+        せかい 世界
+        わたし 私
+        ぼく 僕
+        なまえ 名前
+        やまだ 山田
+        たなか 田中
+        こんにちは こんにちは
+        こんばんは こんばんは
+        おはよう おはよう
+        ありがとう ありがとう 有難う
+        ございます ございます
+        よろしく よろしく 宜しく
+        おねがい お願い
+        おねがいします お願いします
+        おつかれさま お疲れ様
+        いい 良い いい
+        すき 好き
+        かく 書く
+        かいた 書いた
+        よむ 読む
+        いく 行く
+        いきます 行きます
+        たべる 食べる
+        たべた 食べた
+        する する
+        した した
+        しました しました
+        します します
+        です です
+        ます ます
+        さん さん
+        は は 葉
+        が が
+        に に 二
+        の の
+        を を
+        と と
+        や や
+        も も
+        へ へ
+        で で
+        から から
+        まで まで
+        ね ね
+        よ よ
+        か か 蚊
+        。 。
+        、 、
+        """
+        return Dictionary(uniqueKeysWithValues: rows.split(separator: "\n").map {
+            let fields = $0.split(separator: " ").map(String.init)
+            return (fields[0], Array(fields.dropFirst()))
+        })
+    }()
+}

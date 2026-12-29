@@ -1,0 +1,35 @@
+import TirNeural
+import AppKit
+import Testing
+import TirCore
+@testable import tir
+
+@Test @MainActor func routesOnlySupportedKeys() throws {
+    func key(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = [],
+             _ keys: [String: String] = [:]) throws -> Action? {
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+            isARepeat: false, keyCode: code))
+        return Action.parse(event, keys: keys)
+    }
+    #expect(try key(8, "c", .command) == nil)
+    #expect(try key(8, "c", .option) == nil)
+    #expect(try key(8, "c", .control) == nil)
+    #expect(try key(0, "A", .shift) == .input(.text("A")))
+    #expect(try key(102, "") == .input(.direct))
+    #expect(try key(104, "") == .input(.japanese))
+    #expect(try key(49, " ") == .input(.space))
+    #expect(try key(124, "", .shift) == .input(.expand))
+    #expect(try key(116, "", .function) == .input(.pageUp))
+    #expect(try key(121, "", .function) == .input(.pageDown))
+    #expect(try key(17, "t", .control) == .translate)
+    #expect(try key(15, "r", [.control, .shift]) == .proofread)
+    #expect(try key(51, "", .control) == .undo)
+    #expect(try key(8, "c", .control, ["ctrl+c":"f10"]) == .input(.function(10)))
+}
+
+@Test func dictionaryIsUsedWhenNeuralScoringHasNoContext() async {
+    let candidates = Engine().candidates("kyou")
+    let actual = await Reranker.shared.rank(candidates, context: "")
+    #expect(actual == candidates)
+}

@@ -1,0 +1,6 @@
+{"input":"キョウ","context_text":"","expected_output":["今日"]}
+{"input":"ニホンゴ","context_text":"","expected_output":["日本語"]}
+{"input":"ヘンカン","context_text":"入力して","expected_output":["変換"]}
+{"input":"トウキョウ","context_text":"明日は","expected_output":["東京"]}
+{"input":"オネガイシマス","context_text":"よろしく","expected_output":["お願いします"]}
+{"input":"キョウハイイテンキデス","context_text":"","expected_output":["今日はいい天気です","今日は良い天気です"]}

@@ -1,0 +1,231 @@
+# tir
+
+tirはmacOS用の日本語入力メソッド（IME）です。日本語の文に英単語や変数名が出てきても、入力モードを切り替えずに書き続けられます。
+
+たとえば、`kyouhagithubnipushshita` と続けて打ってSpaceを押すと「今日はGitHubにpushした」に変換できます。Enterで確定します。
+
+かな漢字変換、日英翻訳、英文校正はMac内で行います。打ったキーや確定した文章をファイルに記録しません。
+
+[Macにインストールする](#macの入力ソースに追加する) · [キー操作](#キー操作) · [設定](#設定を変える)
+
+## インストールせずに試す
+
+Appleシリコン搭載のMac、macOS 26、Xcode、Swift 6.2以降が必要です。
+
+ターミナルで次のコマンドを実行します。Macの入力ソースは変わりません。
+
+```sh
+git clone https://github.com/ydah/tir.git
+cd tir
+swift run -c release tir-dev type kyouhagithubnipushshita
+```
+
+`type` は1文字ずつ入力してからSpaceとEnterを押します。1行目が変換前、2行目が確定した文字です。
+
+```text
+きょうはGitHubにpushした
+今日はGitHubにpushした
+```
+
+### 公開辞書を使う
+
+上の例は小さな内蔵辞書だけで試せます。もっと多くの言葉を変換するには、[Mozcの公開辞書](https://github.com/google/mozc/tree/master/src/data/dictionary_oss)をダウンロードして、tir用の辞書を作ります。
+
+```sh
+Data/fetch.sh
+swift run -c release tir-dev dict build
+swift run -c release tir-dev type lib/app.rbwoyomu
+```
+
+## どんな変換ができるか
+
+### 英単語やコードに助詞を続ける
+
+ファイル名と助詞の間に空白を入れる必要はありません。たとえば、`lib/app.rb` に続けて `woyomu` と打てます。
+
+| 打つキー | 変換結果 |
+| --- | --- |
+| `lib/app.rbwoyomu` | lib/app.rbを読む |
+| `created_atdenaraberu` | created_atで並べる |
+| `fetchDatawoyobidasu` | fetchDataを呼び出す |
+| `.envwoyomikomu` | .envを読み込む |
+| `gitdecommit` | gitでcommit |
+| `SwiftUIdekaku` | SwiftUIで書く |
+| `swiftnokata` | Swiftの型 |
+| `rubynokoudo` | Rubyのコード |
+| `rubocopdejissou` | RuboCopで実装 |
+| `kekkawolog/test.lognihakidasu` | 結果をlog/test.logに吐き出す |
+
+`hanami` と `Hanami` のように英単語とローマ字のつづりが重なるときは、先頭を大文字にすると英語を優先します。打った英字をそのまま確定するには、F10を押してからEnterを押します。
+
+### 前後の言葉に合わせて漢字を選ぶ
+
+| 打つキー | 変換結果 |
+| --- | --- |
+| `ginkounitsutomeru` | 銀行に勤める |
+| `shikaiwotsutomeru` | 司会を務める |
+| `madowosottoshimeru` | 窓をそっと閉める |
+| `obiwoshikkarishimeru` | 帯をしっかり締める |
+
+「銀行に」を先に確定してから `tsutomeru` と打っても「勤める」を優先します。
+
+直前の文に出てきた漢字2文字以上の言葉は、次の文の冒頭でも優先します。たとえば `koushou` の第一候補は通常「交渉」ですが、「新しい校章を決めた。次の」に続けて打つと「校章」になります。改行したときや、入力がユーザー辞書に一致するときは、この優先処理を行いません。
+
+### 「記入」と「金融」を打ち分ける
+
+「記入」は `n` を1回、「金融」は `n` を2回打ちます。
+
+| 打つキー | 変換前 | Spaceで変換 |
+| --- | --- | --- |
+| `kinyuu` | きにゅう | 記入 |
+| `kinnyuu` | きんゆう | 金融 |
+
+`kinyuu` と打った後でも、変換候補から「金融」を選べます。
+
+### 日付を読みで入力する
+
+入力の先頭から日付を打つと、`juunigatsunijuukunichi` は「12月29日」、`kugatsunijuurokunichiniau` は「9月26日に会う」になります。年を付ける場合は1900年から2099年までに対応しています。
+
+## Macの入力ソースに追加する
+
+> [!NOTE]
+> 入力ソースとしての動作とアプリごとの互換性は、実機ではまだ確認していません。macOS標準の日本語入力を予備に残しておいてください。
+
+[公開辞書を使う](#公開辞書を使う)の手順で辞書を作ってから、`tir` ディレクトリで次のコマンドを実行します。
+
+```sh
+make install
+```
+
+1. Macからログアウトし、ログインし直します。
+2. **システム設定** → **キーボード** で、入力ソースの **編集** を開きます。
+3. **＋** を押し、**日本語** から **tir** を追加します。
+4. テキストエディットで入力メニューから **tir ひらがな** を選びます。
+5. `nihongo` と打ち、Space、Enterの順に押して「日本語」と入力できることを確認します。
+
+インストール先は `~/Library/Input Methods/tir.app` です。更新するときは別の入力ソースに切り替えてから、もう一度 `make install` を実行します。
+
+## キー操作
+
+| やりたいこと | キー |
+| --- | --- |
+| 変換候補を開く | Space |
+| 次の候補、前の候補に移る | Spaceまたは↓で次へ、↑で前へ |
+| 表示中の候補を番号で確定する | 1〜9 |
+| 前後のページの先頭に移る | Page Up、Page Down（1ページ9件） |
+| 確定する | Enter |
+| 候補の選択を取り消す | EscまたはBackspace |
+| 入力中の文字を消す | Backspaceで1文字削除、Escで入力全体を取り消す |
+| 文節を移動する | ←、→ |
+| 文節を縮める、伸ばす | Shift + ←、Shift + → |
+| ひらがな、カタカナ、半角カナに変える | F6、F7、F8 |
+| 全角英字、半角英字に変える | F9、F10 |
+| 英単語を補完する | Tab |
+
+英単語だけを打った後にSpaceを押すと、空白が入ります。「gitでcommit」のように日本語を含むときは変換候補が開きます。
+
+JISキーボードでは「英数」「かな」キーで入力モードを切り替えられます。US、JISのどちらでも入力メニューを使えます。
+
+### 翻訳・校正と確定の取り消し
+
+| キー | 操作 | 必要なもの |
+| --- | --- | --- |
+| Ctrl + T | 確定前の日本語を英語に翻訳する | Macにインストールした日本語と英語の翻訳データ |
+| Ctrl + Backspace | 直前に確定した文字を選び直す | `reconversionApps` での許可 |
+| Ctrl + Shift + R | 直前の英文を校正する | `reconversionApps` での許可とApple Intelligence |
+
+確定した文字を置き換えるのは、直前の文字とカーソル位置が確定時と一致する場合だけです。Escで元の文字に戻せます。翻訳や校正に必要な言語やモデルが使えないときや、処理がタイムアウトしたときは候補が出ません。
+
+## 設定を変える
+
+設定ファイルがなくても使えます。`~/Library/Application Support/tir/` に必要なファイルを置き、tirを再起動します。
+
+| ファイル | 用途 |
+| --- | --- |
+| `settings.json` | 変換方法、キー操作、アプリごとの動作を設定する |
+| `user.tsv` | ひらがな、カタカナ、英字のいずれかで読みを書き、タブで区切って表記を書く。1行に1語ずつ登録する |
+| `dictionary.bin` | アプリに同梱した辞書の代わりに使う |
+| `preferences.json` | [手元の例文から作った学習結果](#例文で変換をテストする)を候補の順位に反映する |
+
+### 選び直した候補を一時的に覚える
+
+同じ言葉を何度も選び直すときは、`settings.json` に次の設定を書きます。
+
+```json
+{
+  "sessionLearning": true
+}
+```
+
+通常の変換で第2候補以降を選んで確定すると、次に同じキー列を打ったときにその表記を優先します。候補にない表記は追加しません。Ctrl + Backspaceで確定を取り消すと、候補の順位も元に戻ります。続けてEscを押すと、取り消す前の確定と順位に戻ります。
+
+この機能は初期設定ではオフです。有効にすると、選び直したキー列と表記を直近32件までメモリに保持します。どちらかがUTF-8で256バイトを超える場合は覚えません。
+
+### プライベートモード
+
+入力メニューで **プライベートモード** をオンにすると、確定済みの文章や学習結果を変換に使わず、補助プロセスにも入力を送りません。`excludedApps` に指定したアプリでも同じ動作になります。
+
+一時的に覚えた候補は、入力セッションの終了時、プライベートモードの切り替え時、除外アプリやセキュア入力の検出時に消去します。
+
+<details>
+<summary>ライブ変換、アプリごとの設定、キーの割り当て</summary>
+
+次は `settings.json` の設定例です。使いたい項目だけを指定できます。
+
+```json
+{
+  "live": false,
+  "autoCommit": true,
+  "neural": false,
+  "idleSearch": false,
+  "sessionLearning": false,
+  "excludedApps": ["com.example.passwords"],
+  "reconversionApps": [],
+  "englishBias": {"com.apple.Terminal": 1500},
+  "keys": {"ctrl+j": "kana", "ctrl+k": "eisu"}
+}
+```
+
+| 項目 | 動作 |
+| --- | --- |
+| `live` | Spaceを押す前に、入力に合わせて変換結果を表示する |
+| `autoCommit` | ライブ変換で入力が長くなると、文頭から変換の固まった部分を順に確定する |
+| `neural` | macOSの日本語モデルを使い、前後の文脈に近い候補を優先する |
+| `idleSearch` | 打鍵が120ミリ秒止まったときや、Spaceで9件の候補を開いたときに、別のプロセスで最大72件まで候補を探す |
+| `excludedApps` | プライベートモードと同じ動作にするアプリのバンドルIDを指定する |
+| `reconversionApps` | 確定した文字の置き換えを許可するアプリのバンドルIDを指定する。動作を確認したアプリだけを登録する |
+| `englishBias` | アプリごとに英語の優先度を変える。上の例ではターミナルで英語を優先する |
+| `keys` | [既定のキー](Sources/tir/Bindings.swift)の操作を別のキーに割り当てる。上の例ではCtrl + Jでかな、Ctrl + Kで英数に切り替える |
+
+初期設定ではライブ変換、モデルによる候補の並べ替え、待機中の再検索、確定した文字の置き換えはオフです。`idleSearch` は利用できる場合にFoundation Modelsで候補を並べ替えます。モデルが使えない場合も辞書で変換できます。
+
+</details>
+
+## 開発と動作確認
+
+### アプリをインストールせずに検証する
+
+```sh
+swift test
+make build
+Bench/verify.sh
+```
+
+`make build` は `Data/dictionary.bin` があればアプリに同梱し、なければ内蔵の小さな辞書を使います。署名は既定でアドホックです。開発用証明書でインストールする場合は `make install SIGN_ID="Apple Development"` を実行します。
+
+`Bench/verify.sh` には `jq` が必要です。アプリの署名、変換例、辞書の再検索、例文からの学習を確認します。
+
+### 例文で変換をテストする
+
+```sh
+swift run -c release tir-dev replay Bench/examples.jsonl
+swift run -c release tir-dev replay Bench/examples.jsonl --learn
+mkdir -p build
+swift run -c release tir-dev learn rebuild Bench/examples.jsonl build/preferences.json
+```
+
+[例文ファイル](Bench/examples.jsonl)はJSON Lines形式です。各行に打鍵列を `raw`、正解の表記を `text` として書きます。`first`、`context`、`segments` は任意です。`undone` が `true` の例は除外します。
+
+`--learn` を付けると、1件ずつ採点した後にその例から学習します。修正に必要な打鍵数は、上位9件からの選び直しを1打、候補にない場合は削除して打ち直す打数として見積もります。
+
+`learn rebuild` は読みと表記を含む学習結果を平文で出力します。既存のファイルには上書きしません。

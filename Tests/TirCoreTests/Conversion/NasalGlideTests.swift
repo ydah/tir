@@ -1,0 +1,105 @@
+import Foundation
+import Testing
+import TirCore
+
+@Test func doubledNBeforeGlideInPreedit() {
+    let engine = Engine()
+    var composition = Composition(engine: engine)
+    for key in "kinny" { _ = composition.handle(.text(String(key))) }
+    #expect(composition.marked == "きんy")
+    _ = composition.handle(.text("u"))
+    #expect(composition.marked == "きんゆ")
+    _ = composition.handle(.text("u"))
+    #expect(composition.marked == "きんゆう")
+    #expect(composition.handle(.enter) == "きんゆう")
+
+    for (key, expected) in [(Key.function(6), "きんゆう"), (.function(7), "キンユウ"),
+                            (.function(8), "ｷﾝﾕｳ"), (.space, "金融")] {
+        for character in "kinnyuu" { _ = composition.handle(.text(String(character))) }
+        _ = composition.handle(key)
+        #expect(composition.handle(.enter) == expected)
+    }
+
+    for (keys, text) in [
+        ("unnyou", "うんよう"), ("shinnya", "しんや"), ("sennyou", "せんよう"),
+        ("kinnyuwo", "きんゆを"), ("kinnyounoyoru", "きんようのよる"),
+        ("kinnyuukikan", "きんゆうきかん"), ("kinnyuuha", "きんゆうは"),
+        ("nihonnokinnyuu", "にほんのきんゆう"), ("kin'yuu", "きんゆう"),
+        ("kin'nyuu", "きんにゅう"), ("kinyuu", "きにゅう"),
+        ("shinnyuu", "しんにゅう"), ("shinnyuushain", "しんにゅうしゃいん"),
+        ("shinnyou", "しんにょう"), ("konnyaku", "こんにゃく"),
+        ("konnichiha", "こんにちは"), ("nnya", "んや"), ("nnyu", "んゆ"), ("nnyo", "んよ"),
+        ("honnya", "ほんや"), ("bunnya", "ぶんや"), ("kinnyoubi", "きんようび"),
+    ] {
+        #expect(engine.reading(keys) == text, Comment(rawValue: keys))
+    }
+    #expect(engine.candidates("kinyuu").first?.text == "記入")
+    for key in "kinnyu" { _ = composition.handle(.text(String(key))) }
+    _ = composition.handle(.space)
+    #expect(composition.handle(.enter) == "禁輸")
+}
+
+@Test func nasalGlideAlternatives() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    let words = [
+        "こんや\t0\t0\t100\t今夜", "ほんや\t0\t0\t100\t本屋",
+        "きんようび\t0\t0\t100\t金曜日", "ぶんや\t0\t0\t100\t分野",
+        "こんにゃく\t0\t0\t100\tこんにゃく", "にゃんこ\t0\t0\t100\tにゃんこ",
+        "しんにょう\t0\t0\t2548\tしんにょう", "しんよう\t0\t0\t0\t信用", "こんやく\t0\t0\t0\t婚約",
+        "きにゅう\t0\t0\t100\t記入", "きんゆう\t0\t0\t0\t金融", "きんゆうきかん\t0\t0\t100\t金融機関", "は\t0\t0\t100\tは",
+        "ひょうじゅんにゅうりょく\t0\t0\t100\t標準入力",
+        "にほん\t0\t0\t100\t日本", "にゅうこく\t0\t0\t100\t入国",
+        "きんにゅうじがわ\t0\t0\t100\t金熊寺川",
+        "さむく\t0\t0\t100\t寒く", "なる\t0\t0\t100\tなる", "らしい\t0\t0\t100\tらしい",
+    ]
+    try words.joined(separator: "\n").write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    for (keys, text) in [
+        ("konnyahasamukunarurashii", "今夜は寒くなるらしい"), ("konya", "今夜"), ("kon'ya", "今夜"),
+        ("honya", "本屋"), ("honnya", "本屋"), ("kinyoubi", "金曜日"), ("kinnyoubi", "金曜日"),
+        ("bunya", "分野"), ("bunnya", "分野"), ("konnyaku", "こんにゃく"),
+        ("nyanko", "にゃんこ"), ("shinnyou", "しんにょう"), ("kinyuu", "記入"), ("kinnyuu", "金融"),
+        ("hyoujunnyuuryoku", "標準入力"), ("nihonnyuukoku", "日本入国"),
+        ("kinnyuukikan", "金融機関"), ("kinnyuujigawa", "金熊寺川"),
+    ] {
+        let candidates = engine.candidates(keys)
+        #expect(candidates.first?.text == text, Comment(rawValue: keys))
+        #expect(engine.candidates(keys, limit: 1) == Array(candidates.prefix(1)))
+        #expect(candidates.allSatisfy { $0.segments.map(\.raw).joined() == keys })
+    }
+    #expect(engine.candidates("kinyuu").contains { $0.text == "金融" })
+    #expect(engine.candidates("shinnyou", limit: 2).map(\.text) == ["しんにょう", "信用"])
+    #expect(engine.reading("kinnyuukikan") == "きんゆうきかん")
+    #expect(engine.reading("nihonnyuukoku") == "にほんにゅうこく")
+    #expect(engine.reading("hyoujunnyuuryoku") == "ひょうじゅんにゅうりょく")
+    #expect(engine.reading("kinnyuujigawani") == "きんにゅうじがわに")
+
+    let raw = "konnyahasamukunarurashii"
+    #expect(engine.candidates(raw).first?.segments.first?.raw == "konnya")
+    #expect(engine.lattice(raw)[0].contains { $0.text == raw })
+    #expect(engine.reading(raw) == "こんにゃはさむくなるらしい")
+    var composition = Composition(engine: engine)
+    composition.restore(raw)
+    _ = composition.handle(.function(6))
+    #expect(composition.handle(.enter) == "こんにゃはさむくなるらしい")
+
+    let user = root.appending(path: "user.tsv")
+    try "こんにゃ\t今ニャ\nきんゆう\t金融テスト\nkinnyuu\tローマ字登録\n".write(
+        to: user, atomically: true, encoding: .utf8)
+    let customized = try Engine(dictionary: file, userDictionary: user)
+    #expect(customized.candidates("konnya").first?.text == "今ニャ")
+    #expect(!customized.lattice("konnya")[0].contains { $0.text == "今夜" })
+    #expect(customized.candidates("kinnyuu", limit: 2).map(\.text).sorted() == ["ローマ字登録", "金融テスト"])
+
+    try "きんにゅう\t金入\nにほんにゅうこく\t入国テスト\n".write(to: user, atomically: true, encoding: .utf8)
+    let literal = try Engine(dictionary: file, userDictionary: user)
+    #expect(literal.candidates("nihonnyuukoku").first?.text == "入国テスト")
+    #expect(literal.reading("kinnyuu") == "きんにゅう")
+    #expect(literal.candidates("kinnyuu").first?.text == "金入")
+}

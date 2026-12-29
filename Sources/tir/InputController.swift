@@ -1,0 +1,251 @@
+import AppKit
+import Carbon
+import NaturalLanguage
+@preconcurrency import InputMethodKit
+import TirCore
+import TirNeural
+
+// IMK's Objective-C callbacks are unannotated. Only access session state on the main actor.
+@MainActor
+final class InputController: IMKInputController, @unchecked Sendable {
+    private static let settings: Settings = {
+        let url = Settings.directory.appending(path: "settings.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return Settings() }
+        do { return try JSONDecoder().decode(Settings.self, from: Data(contentsOf: url)) }
+        catch {
+            logger.error("Invalid settings.json. Disabling context and assistance.")
+            privateMode = true
+            return Settings()
+        }
+    }()
+    private static var privateMode = false
+    private static let base = Engine.configured()
+    private static let preferences = (try? JSONDecoder().decode(Replay.Preferences.self,
+        from: Data(contentsOf: Settings.directory.appending(path: "preferences.json")))) ?? [:]
+    private lazy var engine: Engine = {
+        var engine = Self.base
+        let id = client()?.bundleIdentifier() ?? ""
+        engine.englishBias = min(10000, max(-10000, Self.settings.englishBias?[id] ?? 0))
+        return engine
+    }()
+    private lazy var state = Composition(engine: engine, live: Self.settings.live == true,
+                                         autoCommit: Self.settings.autoCommit ?? true)
+    private lazy var panel = CandidatePanel()
+    private let assistant = Assistant()
+    private var ranking: Task<Void, Never>?
+    private var notes: [String: String] = [:]
+    private var last: (raw: String, text: String, end: Int)?
+    private var replacing: String?
+    private let noRange = NSRange(location: NSNotFound, length: 0)
+
+    private var allowed: Bool {
+        Self.settings.allows(client()?.bundleIdentifier(), secure: IsSecureEventInputEnabled(),
+                             privateMode: Self.privateMode)
+    }
+
+    private func cancelPending() {
+        ranking?.cancel()
+        assistant.cancel()
+    }
+
+    override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        guard let event, event.type == .keyDown, sender is IMKTextInput, Thread.isMainThread else { return false }
+        let action = Action.parse(event, keys: MainActor.assumeIsolated { Self.settings.keys ?? [:] })
+        return MainActor.assumeIsolated {
+            guard let client = client() else { return false }
+            cancelPending()
+            if !allowed {
+                last = nil
+                state.sessionLearning = false
+                state.context = ""
+                state.preferences = [:]
+            }
+            guard !IsSecureEventInputEnabled() else {
+                panel.hide()
+                return false
+            }
+            guard let action else { return false }
+            switch action {
+            case .input(let key): return input(key, client)
+            case .undo:
+                guard canReplace(client), let last, !last.raw.isEmpty else { return false }
+                return reopen(client, original: last.text, end: last.end, raw: last.raw)
+            case .translate:
+                guard allowed, !state.marked.isEmpty else { return false }
+                run(.translate(state.marked))
+            case .proofread:
+                guard canReplace(client), let (text, end) = preceding(client, count: 512) else { return false }
+                let tokenizer = NLTokenizer(unit: .sentence)
+                tokenizer.string = text
+                guard let range = tokenizer.tokens(for: text.startIndex..<text.endIndex).last,
+                      (range.lowerBound != text.startIndex || end <= text.utf16.count) else { return false }
+                let sentence = String(text[range])
+                guard !sentence.isEmpty, text.hasSuffix(sentence), sentence.contains(where: { $0.isASCII && $0.isLetter })
+                else { return false }
+                run(.proofread(sentence), original: (sentence, end))
+            }
+            return true
+        }
+    }
+
+    private func input(_ key: Key, _ client: IMKTextInput) -> Bool {
+        let raw = state.raw
+        if raw.isEmpty, !state.isDirect, allowed, case .text = key {
+            state.sessionLearning = Self.settings.sessionLearning == true
+            state.preferences = Self.preferences
+            state.context = preceding(client, count: 48)?.0 ?? String((last?.text ?? "").suffix(48))
+        }
+        if key == .escape, let original = replacing {
+            state.cancelRestore()
+            replacing = nil
+            client.insertText(original, replacementRange: noRange)
+            panel.hide()
+            return true
+        }
+        let opening = key == .space && state.choices.isEmpty
+        guard let committed = state.handle(key) else { return false }
+        if state.choices.isEmpty || state.raw != raw { notes.removeAll() }
+        if !committed.isEmpty {
+            replacing = nil
+            client.insertText(committed, replacementRange: noRange)
+            if allowed {
+                last = state.raw.isEmpty ? (raw, committed, client.selectedRange().location) : nil
+                state.context = String(committed.suffix(48))
+            }
+        }
+        if !state.raw.isEmpty || (committed.isEmpty && !raw.isEmpty) { render(client) }
+        else { panel.hide() }
+        if opening, allowed, Self.settings.idleSearch == true, state.choices.count == Composition.pageSize {
+            run(.search(raw: state.raw, context: state.context, bias: engine.englishBias))
+        } else if allowed, !state.raw.isEmpty, state.choices.isEmpty {
+            let generation = state.generation, keys = state.raw, context = state.context
+            if Self.settings.neural == true, !context.isEmpty {
+                let paths = state.candidates
+                ranking = Task { [weak self] in
+                    let ranked = await Reranker.shared.rank(paths, context: context)
+                    guard let self, !Task.isCancelled, self.allowed, self.state.generation == generation,
+                          let client = self.client() else { return }
+                    self.state.offer(ranked, generation: generation)
+                    self.render(client)
+                }
+            }
+            if Self.settings.idleSearch == true {
+                run(.search(raw: keys, context: context, bias: engine.englishBias), delay: .milliseconds(120))
+            }
+        }
+        return true
+    }
+
+    private func render(_ client: IMKTextInput, replacing range: NSRange? = nil) {
+        let text = NSMutableAttributedString(string: state.marked, attributes: [.underlineStyle: NSUnderlineStyle.single.rawValue])
+        if let highlight = state.highlight {
+            text.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: highlight)
+        }
+        client.setMarkedText(text, selectionRange: NSRange(location: text.length, length: 0),
+                             replacementRange: range ?? noRange)
+        panel.show(state, client: client, notes: notes, original: replacing)
+    }
+
+    private func preceding(_ client: IMKTextInput, count: Int) -> (String, Int)? {
+        let cursor = client.selectedRange()
+        guard cursor.location != NSNotFound, cursor.location > 0, cursor.length == 0 else { return nil }
+        let length = min(count, cursor.location)
+        let range = NSRange(location: cursor.location - length, length: length)
+        guard let text = client.attributedSubstring(from: range), text.length == length else { return nil }
+        return (text.string, cursor.location)
+    }
+
+    private func canReplace(_ client: IMKTextInput) -> Bool {
+        allowed && !state.isDirect && state.raw.isEmpty &&
+            Self.settings.reconversionApps?.contains(client.bundleIdentifier() ?? "") == true
+    }
+
+    private func reopen(_ client: IMKTextInput, original: String, end: Int, raw: String, undo: Bool = true) -> Bool {
+        let length = original.utf16.count
+        guard canReplace(client), let (actual, cursor) = preceding(client, count: length),
+              actual == original, end == cursor, end >= length else { return false }
+        replacing = original
+        last = nil
+        state.restore(raw, undo: undo)
+        render(client, replacing: NSRange(location: end - length, length: length))
+        return true
+    }
+
+    private func run(_ request: Request, delay: Duration = .zero, original: (String, Int)? = nil) {
+        let generation = state.generation
+        assistant.start(request, delay: delay, allowed: { [weak self] in
+            self?.allowed == true && self?.state.generation == generation
+        }) { [weak self] response in
+            guard let self, let client = self.client() else { return }
+            if let (text, end) = original, !self.reopen(client, original: text, end: end, raw: text, undo: false) { return }
+            if !response.suggestions.isEmpty {
+                self.notes = response.translations
+                self.state.suggest(response.suggestions, generation: self.state.generation)
+            } else if !self.state.choices.isEmpty {
+                self.state.extend(response.candidates, generation: generation)
+                return
+            } else {
+                self.state.offer(response.candidates, generation: generation)
+            }
+            self.render(client)
+        }
+    }
+
+    override func commitComposition(_ sender: Any!) {
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated {
+            cancelPending()
+            if let client = client(), !state.raw.isEmpty {
+                if state.sessionLearning && !allowed { state.sessionLearning = false }
+                _ = input(.enter, client)
+            }
+            panel.hide()
+        }
+    }
+
+    override func deactivateServer(_ sender: Any!) {
+        guard Thread.isMainThread else { return }
+        commitComposition(sender)
+        MainActor.assumeIsolated {
+            state.reset()
+            state.sessionLearning = false
+            state.context = ""
+            notes.removeAll()
+            last = nil
+        }
+    }
+
+    override func setValue(_ value: Any!, forTag tag: Int, client sender: Any!) {
+        guard Thread.isMainThread, tag == kTextServiceInputModePropertyTag, let mode = value as? String else {
+            super.setValue(value, forTag: tag, client: sender)
+            return
+        }
+        MainActor.assumeIsolated {
+            cancelPending()
+            if let client = client() { _ = input(mode.hasSuffix(".Roman") ? .direct : .japanese, client) }
+        }
+    }
+
+    override func menu() -> NSMenu! {
+        guard Thread.isMainThread else { return nil }
+        nonisolated(unsafe) var result: NSMenu?
+        MainActor.assumeIsolated {
+            let menu = NSMenu()
+            let item = menu.addItem(withTitle: "プライベートモード", action: #selector(togglePrivate(_:)), keyEquivalent: "")
+            item.target = self
+            item.state = Self.privateMode ? .on : .off
+            result = menu
+        }
+        return result
+    }
+
+    @objc private func togglePrivate(_ sender: Any?) {
+        Self.privateMode.toggle()
+        state.sessionLearning = false
+        cancelPending()
+        notes.removeAll()
+        last = nil
+        state.context = ""
+        state.preferences = [:]
+    }
+}

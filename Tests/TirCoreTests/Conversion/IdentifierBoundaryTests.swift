@@ -1,0 +1,80 @@
+import Testing
+import TirCore
+
+@Test func convertsJapaneseAroundIdentifiers() {
+    let engine = Engine()
+    for (raw, expected) in [
+        ("ashitahaHTTPwoyomu", "明日はHTTPを読む"),
+        ("SwiftUIdekaku", "SwiftUIで書く"),
+        ("README.mdwoyomu", "README.mdを読む"),
+        ("TASK_IDwoyomu", "TASK_IDを読む"),
+        ("main.swiftwoyomu", "main.swiftを読む"),
+        ("main.swiftwo", "main.swiftを"),
+        ("main.swiftwoyomu,", "main.swiftを読む、"),
+        ("lib/app.rbwoyomu", "lib/app.rbを読む"),
+        ("lib/SwiftModule.swiftmodulewoyomu", "lib/SwiftModule.swiftmoduleを読む"),
+        ("lib/SwiftModule.swiftdocwoyomu", "lib/SwiftModule.swiftdocを読む"),
+        ("lib/SwiftModule.swiftinterfacewoyomu", "lib/SwiftModule.swiftinterfaceを読む"),
+        ("main.jsonnetでkaku", "main.jsonnetで書く"),
+        ("main.jsonlをyomu", "main.jsonlを読む"),
+        ("main.tsxwoyomu", "main.tsxを読む"),
+        ("main.jsxwoyomu", "main.jsxを読む"),
+        ("./src/main.swiftdekaku", "./src/main.swiftで書く"),
+        ("task_idwoyomu", "task_idを読む"),
+        ("my_frameworkwoyomu", "my_frameworkを読む"),
+        ("ashitahako-dowoyomu", "明日はコードを読む"),
+        ("ashitaha,ko-dowoyomu.", "明日は、コードを読む。"),
+    ] {
+        let candidates = engine.candidates(raw, limit: 128)
+        #expect(candidates.first?.text == expected)
+        #expect(candidates.contains { $0.text == raw })
+        #expect(candidates.allSatisfy { $0.segments.map(\.raw).joined() == raw })
+    }
+}
+
+@Test func keepsStandaloneIdentifiersLiteral() {
+    let engine = Engine()
+    for raw in [
+        "myTaskID", "TASK_ID", "README.md", "main.swift", "lib/app.rb", "task_id", "net_worker",
+        "https://example.com/main.swiftwoyomu", "www.example.com/main.swiftwoyomu",
+        "lib/foo.swiftmodule", "lib/SwiftModule.swiftmodule", "main.swiftmodule", "main.jsonnet",
+        "user@example.com.swiftwoyomu", "~/GitHub/README.md",
+    ] {
+        #expect(engine.candidates(raw).first?.text == raw)
+    }
+}
+
+@Test func convertsJapaneseAroundPaths() {
+    let engine = Engine()
+    for (raw, expected) in [
+        ("/tmpniiku", "/tmpに行く"),
+        ("/var/lognimadeiku", "/var/logにまで行く"),
+        ("~/Downloadsniiku", "~/Downloadsに行く"),
+        ("~/Downloadsni", "~/Downloadsに"),
+        ("/tmp/sandboxniashitayomu", "/tmp/sandboxに明日読む"),
+        ("./src/runをyomu", "./src/runを読む"),
+        (".envwoyomu", ".envを読む"),
+        (".env.localwoyomu", ".env.localを読む"),
+        ("config/.gitignorewoyomu", "config/.gitignoreを読む"),
+        ("ashitahalog/test.logniiku", "明日はlog/test.logに行く"),
+        ("ashitawolog/test.logwoyomu", "明日をlog/test.logを読む"),
+        ("homework/error.logwoyomu", "homework/error.logを読む"),
+    ] {
+        let candidates = engine.candidates(raw, limit: 128)
+        #expect(candidates.first?.text == expected)
+        #expect(candidates.contains { $0.text == raw })
+        #expect(candidates.allSatisfy { $0.segments.map(\.raw).joined() == raw })
+    }
+}
+
+@Test func keepsStandalonePathsLiteral() {
+    let engine = Engine()
+    for raw in [
+        ".env", ".env.local", ".env.example", ".gitignore", "test.log", "project/logs/test.log",
+        "/tmpwork", "/var/notify", "/tmp/tomodachi", "/tmp/blacktomato", "/tmpni3", "lib/app.logwo2", "kekkawolog/test.log",
+        "https://example.com/test.logwoyomu", "www.example.com/test.logwoyomu", "user@example.com.logwoyomu",
+        "2026/12/29",
+    ] {
+        #expect(engine.candidates(raw).first?.text == raw)
+    }
+}

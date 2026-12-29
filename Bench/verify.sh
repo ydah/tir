@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+dev=.build/release/tir-dev
+app=build/tir.app
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+codesign --verify --strict --deep "$app"
+test "$("$dev" type nihongo)" = "にほんご
+日本語"
+test "$("$dev" type kinyuu)" = "きにゅう
+記入"
+test "$("$dev" type kinnyuu)" = "きんゆう
+金融"
+test "$("$dev" type kyouhagithubnipushshita)" = "きょうはGitHubにpushした
+今日はGitHubにpushした"
+"$dev" dump-lattice kyou | jq -e '.reading == "きょう" and .candidates[0].segments[0].text == "今日"' >/dev/null
+"$dev" learn rebuild Bench/examples.jsonl "$tmp/preferences.json"
+jq -e '.hashi["箸"] > 0 and .hashi["端"] == null' "$tmp/preferences.json" >/dev/null
+"$dev" replay Bench/examples.jsonl
+"$dev" replay Bench/examples.jsonl --learn
+
+# The helper must return dictionary results even when the local model is unavailable.
+printf '%s\n' '{"search":{"raw":"kyou","context":"","bias":0}}' |
+    "$app/Contents/MacOS/tir-assist" > "$tmp/result"
+head -1 "$tmp/result" | jq -es '.[0].candidates[0].segments[0].text == "今日"' >/dev/null
+echo "tir smoke tests passed"

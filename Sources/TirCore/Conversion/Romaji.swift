@@ -1,0 +1,130 @@
+import Foundation
+
+struct Romaji: Sendable {
+    private struct Node: Sendable {
+        var next: [Character: Int] = [:]
+        var match: (String, Int)?
+    }
+
+    private let rules: [Node]
+    let prefixes: Set<String>
+
+    init(tsv: String? = nil) {
+        var table = [Node()]
+        var prefixes = Set<String>()
+        for row in (tsv ?? Self.defaults).split(whereSeparator: \.isNewline) {
+            let fields = row.split(separator: "\t")
+            guard fields.count >= 2 else { continue }
+            let key = String(fields[0])
+            let consumed = key.count - (fields.count > 2 ? fields[2].count : 0)
+            guard consumed > 0 else { continue }
+            var index = 0
+            for (offset, character) in key.enumerated() {
+                if offset > 0 { prefixes.insert(String(key.prefix(offset))) }
+                let next = table[index].next[character] ?? table.count
+                if next == table.count {
+                    table[index].next[character] = next
+                    table.append(Node())
+                }
+                index = next
+            }
+            table[index].match = (String(fields[1]), consumed)
+        }
+        rules = table
+        self.prefixes = prefixes
+    }
+
+    static let standard = Romaji()
+
+    func step(_ keys: [Character], at i: Int, final: Bool) -> (String, Int) {
+        let c = keys[i]
+        guard c.isASCII else { return (String(c), 1) }
+        if c == "n" {
+            if i + 1 == keys.count { return (final ? "ん" : "n", 1) }
+            if keys[i + 1] == "n", i + 2 < keys.count,
+               "aiueo".contains(keys[i + 2])
+                   || (keys[i + 2] == "y" && i + 3 < keys.count && "aiueo".contains(keys[i + 3])) {
+                return ("ん", 1)
+            }
+        } else if i + 1 < keys.count, c == keys[i + 1], "bcdfghjklmpqrstvwxyz".contains(c) {
+            return ("っ", 1)
+        }
+        var index = 0
+        var match: (String, Int)?
+        for character in keys[i..<min(i + 4, keys.count)] {
+            guard let next = rules[index].next[character] else { break }
+            index = next
+            if let value = rules[index].match { match = value }
+        }
+        return match ?? (String(c), 1)
+    }
+
+    private static let defaults: String = {
+        var rows = """
+        n\tん
+        n'\tん
+        nn\tん
+        xn\tん
+        shi\tし
+        chi\tち
+        tsu\tつ
+        fu\tふ
+        ji\tじ
+        tch\tっ\tch
+        xtu\tっ
+        ltu\tっ
+        xtsu\tっ
+        ltsu\tっ
+        ya\tや
+        yu\tゆ
+        yo\tよ
+        wa\tわ
+        wo\tを
+        wi\tうぃ
+        we\tうぇ
+        ye\tいぇ
+        .\t。
+        ,\t、
+        -\tー
+        [\t「
+        ]\t」
+        z.\t…
+        z/\t・
+        """
+        for (prefix, row) in [
+            ("", "あいうえお"), ("k", "かきくけこ"), ("g", "がぎぐげご"),
+            ("s", "さしすせそ"), ("z", "ざじずぜぞ"), ("t", "たちつてと"),
+            ("d", "だぢづでど"), ("n", "なにぬねの"), ("h", "はひふへほ"),
+            ("b", "ばびぶべぼ"), ("p", "ぱぴぷぺぽ"), ("m", "まみむめも"),
+            ("r", "らりるれろ"), ("l", "ぁぃぅぇぉ"), ("x", "ぁぃぅぇぉ")
+        ] {
+            for (vowel, kana) in zip("aiueo", row) { rows += "\n\(prefix)\(vowel)\t\(kana)" }
+        }
+        for (prefix, base) in [
+            ("ky","き"), ("gy","ぎ"), ("sy","し"), ("sh","し"), ("zy","じ"),
+            ("j","じ"), ("jy","じ"), ("ty","ち"), ("ch","ち"), ("dy","ぢ"),
+            ("ny","に"), ("hy","ひ"), ("by","び"), ("py","ぴ"), ("my","み"),
+            ("ry","り"), ("ly",""), ("xy",""), ("f","ふ"), ("v","ゔ")
+        ] {
+            let small = prefix == "f" || prefix == "v" ? "ぁぃぅぇぉ" : "ゃぃゅぇょ"
+            for (vowel, kana) in zip("aiueo", small) {
+                if ["shi","ji","chi","fu"].contains(prefix + String(vowel)) { continue }
+                let suffix = prefix == "v" && vowel == "u" ? "" : String(kana)
+                rows += "\n\(prefix)\(vowel)\t\(base)\(suffix)"
+            }
+        }
+        return rows
+    }()
+}
+
+extension String {
+    func kana(offset: Int) -> String {
+        let range = offset > 0 ? 0x3041...0x3096 : 0x30A1...0x30F6
+        var result = ""
+        for scalar in unicodeScalars {
+            let value = Int(scalar.value)
+            result.unicodeScalars.append(range.contains(value) ? UnicodeScalar(value + offset)! : scalar)
+        }
+        return result
+    }
+}
