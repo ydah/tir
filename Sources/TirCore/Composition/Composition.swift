@@ -68,6 +68,15 @@ public struct Composition: Sendable {
         for i in parts.indices.dropFirst(stableCount).reversed() {
             let part = parts[i]
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
+            if i > parts.startIndex, ["て", "ま", "まし", "ます", "ませ"].contains(part.text),
+               !Self.isEnglish(parts[i - 1]), !Engine.isParticle(parts[i - 1].text) { continue }
+            if i + 2 == parts.endIndex, part.raw.utf8.count == 1, part.text.count == 1,
+               part.raw != part.text, parts[i + 1].raw == parts[i + 1].text,
+               Self.isEnglish(parts[i + 1]), !Engine.isPreviewFragment(parts[i + 1]),
+               part.text == engine.reading(part.raw) {
+                boundary = i
+                continue
+            }
             if Engine.isPreviewFragment(part) {
                 let unfinished = i + 1 == parts.endIndex && deferred?.changedBoundaries != true
                     && part.raw == part.text && engine.isIncompleteMora(part.raw)
