@@ -18,8 +18,12 @@ public struct Composition: Sendable {
     private let engine: Engine
     private let live: Bool
     private let autoCommit: Bool
+    private let eagerPreviewCandidates: Bool
     private var phase = Phase.typing
-    private var paths: [Candidate] = []
+    private var paths: [Candidate] = [] {
+        didSet { previewSearch = nil }
+    }
+    private var previewSearch: (input: String, originalContext: String, prefix: [Segment])?
     private var deferred: [Candidate]?
     private var stableCount = 0
     private var preview = Preview.whole
@@ -43,9 +47,14 @@ public struct Composition: Sendable {
     public private(set) var generation = 0
 
     public init(engine: Engine, live: Bool = false, autoCommit: Bool = true) {
+        self.init(engine: engine, live: live, autoCommit: autoCommit, eagerPreviewCandidates: false)
+    }
+
+    package init(engine: Engine, live: Bool, autoCommit: Bool, eagerPreviewCandidates: Bool) {
         self.engine = engine
         self.live = live
         self.autoCommit = autoCommit
+        self.eagerPreviewCandidates = eagerPreviewCandidates
     }
 
     public var isDirect: Bool { phase == .direct }
@@ -123,7 +132,13 @@ public struct Composition: Sendable {
         if case .editingKeys = phase { return raw }
         return display(final: false)
     }
-    public var candidates: [Candidate] { paths }
+    public var candidates: [Candidate] {
+        guard let search = previewSearch else { return paths }
+        var cachedLookups = lookups
+        let results = engine.candidates(search.input, context: search.originalContext, limit: Self.pageSize,
+                                        lookups: &cachedLookups)
+        return results.isEmpty ? paths : Self.prepending(search.prefix, to: results)
+    }
 
     private func display(final: Bool) -> String {
         guard !paths.isEmpty else { return "" }
@@ -197,8 +212,8 @@ public struct Composition: Sendable {
         return result
     }
 
-    private mutating func ranked(_ input: String) -> [Candidate] {
-        let results = engine.candidates(input, context: context, limit: Self.pageSize, lookups: &lookups)
+    private mutating func ranked(_ input: String, limit: Int = Self.pageSize) -> [Candidate] {
+        let results = engine.candidates(input, context: context, limit: limit, lookups: &lookups)
         if results.isEmpty {
             return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
         }
@@ -209,6 +224,18 @@ public struct Composition: Sendable {
             return Array(prioritize(more, for: input).prefix(Self.pageSize))
         }
         return prioritize(results, for: input)
+    }
+
+    private static func prepending(_ prefix: [Segment], to candidates: [Candidate]) -> [Candidate] {
+        guard !prefix.isEmpty else { return candidates }
+        return candidates.map { Candidate(segments: prefix + $0.segments, cost: $0.cost) }
+    }
+
+    private mutating func refreshPreview(_ input: String, prefix: [Segment] = []) {
+        let defersCandidates = !eagerPreviewCandidates && preferences.isEmpty && corrections.isEmpty
+        let results = ranked(input, limit: defersCandidates ? 1 : Self.pageSize)
+        paths = prefix.isEmpty ? results : promoted(Self.prepending(prefix, to: results))
+        if defersCandidates { previewSearch = (input, context, prefix) }
     }
 
     public mutating func offer(_ candidates: [Candidate], generation: Int, rerankingPreview: Bool = false) {
@@ -282,19 +309,20 @@ public struct Composition: Sendable {
         if fixed.isEmpty || suffix.isEmpty {
             stableCount = 0
             preview = .whole
-            paths = raw.isEmpty ? [] : ranked(raw)
+            if raw.isEmpty { paths = [] }
+            else { refreshPreview(raw) }
         } else if autoCommit && raw.count >= 64 && canCommitPrefix(fixed, offset: offset, suffix: suffix) {
             beforeCorrection = nil
             stableCount = 0
             preview = .whole
             raw = suffix
             lookups = Mozc.Lookups()
-            paths = ranked(suffix)
+            refreshPreview(suffix)
             return fixed.map(\.text).joined()
         } else {
             stableCount = fixed.count
             if preview == .whole { preview = .suffix }
-            paths = promoted(ranked(suffix).map { Candidate(segments: fixed + $0.segments, cost: $0.cost) })
+            refreshPreview(suffix, prefix: fixed)
         }
         return ""
     }
@@ -384,6 +412,8 @@ public struct Composition: Sendable {
                         paths.insert(first, at: min(paths.count, Self.pageSize - 1))
                         paths = promoted(paths)
                     }
+                } else if previewSearch != nil {
+                    paths = candidates
                 }
                 if key == .space, preview != .whole, endsWithEnglish { return commit() + " " }
                 choose()

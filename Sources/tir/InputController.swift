@@ -29,7 +29,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
         return engine
     }()
     private lazy var state = Composition(engine: engine, live: Self.settings.live == true,
-                                         autoCommit: Self.settings.autoCommit ?? true)
+                                         autoCommit: Self.settings.autoCommit ?? true,
+                                         eagerPreviewCandidates: Self.settings.neural == true)
     private lazy var panel = CandidatePanel()
     private let assistant = Assistant()
     private var ranking: Task<Void, Never>?

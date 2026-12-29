@@ -112,6 +112,40 @@ import TirCore
     #expect(session.marked.hasPrefix("亜"))
 }
 
+@Test(arguments: [false, true])
+func liveCandidatesReflectClippedPreviewsAndLaterReplacements(eager: Bool) {
+    let engine = Engine()
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    session.handle(.text("nihash"))
+    let prefix = Segment(raw: "ni", text: "二")
+    let initial = [prefix, Segment(raw: "ha", text: "葉"), Segment(raw: "sh", text: "市")]
+    session.offer([Candidate(segments: initial, cost: 0)], generation: session.generation)
+    session.handle(.text("i"))
+    let choices = engine.candidates("hashi").map { Candidate(segments: [prefix] + $0.segments, cost: $0.cost) }
+    #expect(choices.count > 1)
+    #expect(session.candidates == choices)
+    #expect(session.choices.isEmpty)
+
+    let wrongPrefix = Candidate(segments: [Segment(raw: "nihashi", text: "別の候補")], cost: 9)
+    session.offer([wrongPrefix], generation: session.generation, rerankingPreview: true)
+    #expect(session.candidates == choices)
+    let reranked = Array(choices.reversed())
+    session.offer(reranked, generation: session.generation, rerankingPreview: true)
+    #expect(session.candidates == reranked)
+    #expect(session.marked == reranked.first?.text)
+
+    var offered = session
+    offered.offer([wrongPrefix], generation: offered.generation)
+    #expect(offered.candidates == reranked)
+    #expect(offered.handle(.space) == "")
+    #expect(offered.candidates == [wrongPrefix])
+
+    session.handle(.backward)
+    #expect(session.candidates.isEmpty)
+    session.handle(.space)
+    #expect(session.candidates == engine.candidates("nihashi"))
+}
+
 @Test func automaticCommitLeavesTheLastTwoSegmentsEditable() {
     let prefix = String(repeating: "x", count: 61)
     for enabled in [true, false] {

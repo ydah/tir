@@ -28,6 +28,23 @@ import TirCore
     #expect(topical.first?.segments.map(\.raw).joined() == "katei")
     #expect(topical.map(\.cost) == topical.map(\.cost).sorted())
     #expect(engine.candidates("katei", context: context, limit: 1) == Array(topical.prefix(1)))
+    let prefix = String(repeating: "x", count: 61)
+    var session = Composition(engine: engine, live: true)
+    session.context = context
+    session.handle(.text(prefix + "kate"))
+    let parts = [Segment(raw: prefix, text: "安定"), Segment(raw: "ka", text: "科"), Segment(raw: "te", text: "手")]
+    session.offer([Candidate(segments: parts, cost: 0)], generation: session.generation)
+    #expect(session.handle(.text("i")) == "安定")
+    session.context = "安定"
+    #expect(session.candidates == topical)
+    #expect(session.marked == "家庭")
+    for key in [Key.space, .up, .down] {
+        var selection = session
+        #expect(selection.handle(key) == "")
+        #expect(selection.candidates == topical)
+        #expect(selection.handle(.enter) == "家庭")
+        #expect(selection.candidates.isEmpty)
+    }
     #expect(engine.candidates("こうてい", context: "校庭を走る生徒が増えた。そこで、").first?.text == "校庭")
     for (keys, previous, expected) in [
         ("katei", context + "明日の朝に訪ねる予定の", "家庭"),
