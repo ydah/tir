@@ -863,31 +863,53 @@ public struct Engine: Converter {
                 return Int(Int32(littleEndian: bytes))
             }
 
-            var remainingCostByRightPOS = [[Int: Int]](repeating: [:], count: end + 1)
-            remainingCostByRightPOS[0][0] = 0
+            func connectionCostIndex(_ pos: Int) -> Int {
+                UInt(bitPattern: pos) < width ? pos : width
+            }
+            var rightSlots = [Int](repeating: -1, count: width + 1)
+            var rightPOS = [connectionCostIndex(0)]
+            rightSlots[rightPOS[0]] = 0
             for row in graph {
                 for edge in row {
-                    let right = width == 0 ? 0 : edge.word.right
-                    remainingCostByRightPOS[edge.end][right] = edge.end == end ? connection(right, 0) : 0
+                    let right = connectionCostIndex(edge.word.right)
+                    if rightSlots[right] == -1 {
+                        rightSlots[right] = rightPOS.count
+                        rightPOS.append(right)
+                    }
                 }
             }
-            for i in graph.indices.reversed() where !remainingCostByRightPOS[i].isEmpty {
-                var byLeft: [Int: Int] = [:]
+            let stride = rightPOS.count
+            var reachable = [Bool](repeating: false, count: end + 1)
+            reachable[0] = true
+            var remainingCost = [Int](repeating: .max, count: (end + 1) * stride)
+            remainingCost[0] = 0
+            for row in graph {
+                for edge in row {
+                    let right = connectionCostIndex(edge.word.right)
+                    reachable[edge.end] = true
+                    remainingCost[edge.end * stride + rightSlots[right]] = edge.end == end ? connection(right, 0) : 0
+                }
+            }
+            var byLeft = [Int](repeating: .max, count: width + 1)
+            var leftPOS = [Int]()
+            for i in graph.indices.reversed() where reachable[i] {
                 for edge in graph[i] {
-                    let right = width == 0 ? 0 : edge.word.right
-                    guard let rest = remainingCostByRightPOS[edge.end][right] else { continue }
-                    let left = width == 0 ? 0 : edge.word.left
-                    byLeft[left] = min(byLeft[left, default: .max], edge.word.cost + rest)
+                    let right = connectionCostIndex(edge.word.right)
+                    let rest = remainingCost[edge.end * stride + rightSlots[right]]
+                    guard rest != .max else { continue }
+                    let left = connectionCostIndex(edge.word.left)
+                    if byLeft[left] == .max { leftPOS.append(left) }
+                    byLeft[left] = min(byLeft[left], edge.word.cost + rest)
                 }
-                var costs: [Int: Int] = [:]
-                for right in remainingCostByRightPOS[i].keys {
+                for (slot, right) in rightPOS.enumerated() where remainingCost[i * stride + slot] != .max {
                     var cheapest = Int.max
-                    for (left, cost) in byLeft {
-                        cheapest = min(cheapest, cost + connection(right, left))
+                    for left in leftPOS {
+                        cheapest = min(cheapest, byLeft[left] + connection(right, left))
                     }
-                    if cheapest != .max { costs[right] = cheapest }
+                    remainingCost[i * stride + slot] = cheapest
                 }
-                remainingCostByRightPOS[i] = costs
+                for left in leftPOS { byLeft[left] = .max }
+                leftPOS.removeAll(keepingCapacity: true)
             }
 
             var prefixes = [Prefix(position: 0, parent: 0, edge: 0, text: "")]
@@ -898,8 +920,9 @@ public struct Engine: Converter {
             func enqueue(_ position: Int, _ right: Int, _ cost: Int) {
                 let parent = prefixes.count - 1
                 for (index, edge) in graph[position].enumerated() {
-                    let nextRight = width == 0 ? 0 : edge.word.right
-                    guard let rest = remainingCostByRightPOS[edge.end][nextRight] else { continue }
+                    let nextRight = connectionCostIndex(edge.word.right)
+                    let rest = remainingCost[edge.end * stride + rightSlots[nextRight]]
+                    guard rest != .max else { continue }
                     let nextCost = cost + edge.word.cost + connection(right, edge.word.left)
                     let path = Path(parent: parent, edge: index, end: edge.end, cost: nextCost,
                                     estimate: nextCost + rest, order: order)
