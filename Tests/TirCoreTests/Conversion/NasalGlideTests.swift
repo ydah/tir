@@ -58,6 +58,7 @@ import TirCore
         "さむく\t0\t0\t100\t寒く", "なる\t0\t0\t100\tなる", "らしい\t0\t0\t100\tらしい",
         "ごかく\t0\t0\t100\t互角", "かく\t0\t0\t100\t核",
         "ごかくにん\t0\t0\t100\tご確認", "よろしく\t0\t0\t100\tよろしく",
+        "よろしくおねがいします\t0\t0\t100\tよろしくおねがいします",
         "おねがいします\t0\t0\t100\tお願いします", "きのう\t0\t0\t100\t機能", "おう\t0\t0\t100\t王",
         "ごへんしん\t0\t0\t100\tご返信", "ありがとうございます\t0\t0\t100\tありがとうございます",
         "かくにん\t0\t0\t100\t確認", "へんしん\t0\t0\t100\t返信", "ありがとう\t0\t0\t100\tありがとう",
@@ -95,6 +96,9 @@ import TirCore
     #expect(engine.reading("hyoujunnyuuryoku") == "ひょうじゅんにゅうりょく")
     #expect(engine.reading("kinnyuujigawani") == "きんにゅうじがわに")
 
+    let greeting = engine.candidates("yoroshikuonegaishimasu").map(\.text)
+    #expect(greeting.first == "よろしくお願いします")
+    #expect(greeting.contains("よろしくおねがいします"))
     var composition = Composition(engine: engine)
     for (segments, words, kana) in [
         (["gokakunin", "yoroshiku", "onegaishimasu"], ["ご確認", "よろしく", "お願いします"], "ごかくににょろしくおねがいします"),
