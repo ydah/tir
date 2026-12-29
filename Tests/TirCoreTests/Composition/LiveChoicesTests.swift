@@ -75,6 +75,9 @@ func openingLiveChoicesKeepsRegisteredKana(registration: String) throws {
     let index = try #require(session.choices.firstIndex(of: kana))
     #expect(session.handle(.text(String(index + 1))) == kana)
     for character in input { session.handle(.text(String(character))) }
+    #expect(session.marked == kana)
+    var direct = session
+    #expect(direct.handle(.enter) == kana)
     session.handle(.space)
     #expect(session.choices.first == kana)
 
@@ -145,16 +148,30 @@ func openingLiveChoicesKeepsJapaneseBeforeMixedCaseInput(key: Key, offered: Bool
     #expect(session.handle(.space) == keys + " ")
 }
 
-@Test(arguments: [Key.space, .up, .down])
-func openingLiveChoicesFindsARegisteredWordAcrossAnEnglishSplit(key: Key) throws {
+@Test(arguments: [Key.space, .up, .down], [false, true])
+func liveConversionFindsARegisteredWordAcrossAnEnglishSplit(key: Key, offered: Bool) throws {
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
     try "pingserver\t応答確認サーバー\n".write(to: file, atomically: true, encoding: .utf8)
     let engine = try Engine(dictionary: nil, userDictionary: file)
     var session = Composition(engine: engine, live: true)
-    for character in "pingserver" { session.handle(.text(String(character))) }
+    for character in "pingserv" { session.handle(.text(String(character))) }
+    if offered {
+        let split = Candidate(segments: [
+            Segment(raw: "ping", text: "ping"), Segment(raw: "s", text: "擦"), Segment(raw: "erv", text: "エルブ"),
+        ], cost: 0)
+        session.offer([split], generation: session.generation)
+        #expect(session.marked == split.text)
+    }
+    for character in "er" { session.handle(.text(String(character))) }
 
-    #expect(session.marked == "pingserver")
+    if offered {
+        #expect(session.marked.hasPrefix("ping"))
+    } else {
+        #expect(session.marked == "応答確認サーバー")
+        var direct = session
+        #expect(direct.handle(.enter) == "応答確認サーバー")
+    }
     #expect(session.handle(key) == "")
     #expect(session.choices.first == "応答確認サーバー")
     #expect(session.handle(.enter) == "応答確認サーバー")

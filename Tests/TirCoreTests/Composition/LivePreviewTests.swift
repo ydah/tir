@@ -143,6 +143,9 @@ import TirCore
     let registered = try Composition(engine: Engine(dictionary: nil, userDictionary: file), live: true)
     for var session in [saved, registered] {
         for key in keys { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.marked == kana)
+        var direct = session
+        #expect(direct.handle(.enter) == kana)
         #expect(session.handle(.space) == "")
         #expect(session.handle(.enter) == kana)
     }
@@ -168,6 +171,9 @@ func automaticCommitKeepsARegisteredWholeCandidateEditable(idleSearch: Bool, rer
 
     #expect(session.handle(.text("n")) == "")
     #expect(session.raw == input + "n")
+    #expect(session.marked == "新しい登録文")
+    var direct = session
+    #expect(direct.handle(.enter) == "新しい登録文")
     #expect(session.handle(.space) == "")
     #expect(session.handle(.enter) == "新しい登録文")
 }
