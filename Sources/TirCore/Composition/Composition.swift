@@ -453,12 +453,13 @@ public struct Composition: Sendable {
                 return refresh()
             }
         case .space, .up, .down:
-            let commitMarked = phase == .typing ? preview == .whole : paths.count == 1 && marked == raw
+            let englishPunctuation = phase == .typing && (raw.last == "." || raw.last == ",")
+                && segments.last.map { Self.isEnglish($0) && $0.text.last == raw.last } == true
+            let commitMarked = phase == .typing ? preview == .whole && !englishPunctuation
+                : paths.count == 1 && marked == raw
             if key == .space, commitMarked, endsWithEnglish { return commit() + " " }
             if phase == .typing {
-                let heldPreview = preview == .whole ? nil : paths.first
-                let englishPunctuation = (raw.last == "." || raw.last == ",")
-                    && heldPreview?.text.last == raw.last && endsWithEnglish
+                let heldPreview = preview != .whole || englishPunctuation ? paths.first : nil
                 if let deferred {
                     paths = prioritize(deferred.candidates, for: raw)
                 } else if heldPreview != nil {
@@ -481,7 +482,7 @@ public struct Composition: Sendable {
                         paths = promoted(paths)
                     }
                 }
-                if key == .space, preview != .whole, endsWithEnglish { return commit() + " " }
+                if key == .space, heldPreview != nil, endsWithEnglish { return commit() + " " }
                 promoteReadingConversion()
                 choose()
             } else {
