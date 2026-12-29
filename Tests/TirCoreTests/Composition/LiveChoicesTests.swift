@@ -177,16 +177,35 @@ func liveSpaceCommitsEnglishAliasesAndLiterals(keys: String, expected: String) {
     #expect(session.choices.isEmpty)
 }
 
-@Test(arguments: [Key.space, .up, .down])
-func liveChoicesKeepEnglishPunctuationUnlessAnExplicitChoiceWins(key: Key) {
-    var session = Composition(engine: Engine(), live: true)
-    for character in "12github," { session.handle(.text(String(character))) }
+@Test(arguments: [Key.space, .up, .down], [
+    ("12github,", "12GitHub,", "12GitHub、", true),
+    ("kyouhagithub,", "今日はGitHub,", "今日はGitHub、", false),
+])
+func liveChoicesKeepEnglishPunctuationUnlessAnExplicitChoiceWins(
+    key: Key, example: (keys: String, marked: String, preferred: String, commitsOnSpace: Bool)
+) {
+    let (keys, marked, preferred, commitsOnSpace) = example
+    var direct = Composition(engine: Engine(), live: true)
+    var edited = direct
+    for character in keys { direct.handle(.text(String(character))) }
+    for character in "x" + keys { edited.handle(.text(String(character))) }
+    edited.handle(.start)
+    edited.handle(.forwardDelete)
 
-    var direct = session
-    #expect(direct.handle(key) == (key == .space ? "12GitHub, " : ""))
-    if key != .space { #expect(direct.choices.first == "12GitHub,") }
-
-    session.preferences = ["12github,": ["12GitHub、": 800]]
-    #expect(session.handle(key) == "")
-    #expect(session.choices.first == "12GitHub、")
+    for prioritizesPreference in [false, true] {
+        var typed = direct
+        var corrected = edited
+        if prioritizesPreference {
+            typed.preferences = [keys: [preferred: 800]]
+            corrected.preferences = typed.preferences
+        }
+        let commit = key == .space && commitsOnSpace && !prioritizesPreference ? marked + " " : ""
+        #expect(typed.handle(key) == commit)
+        #expect(corrected.handle(key) == commit)
+        #expect(typed.choices == corrected.choices)
+        if commit.isEmpty {
+            #expect(typed.choices.first == (prioritizesPreference ? preferred : marked))
+            #expect(typed.choices.count > 1)
+        }
+    }
 }
