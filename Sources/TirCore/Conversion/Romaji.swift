@@ -7,6 +7,7 @@ struct Romaji: Sendable {
     }
 
     private let rules: [Node]
+    private let asciiTransitions: [Int?]
     let prefixes: Set<String>
 
     init(tsv: String) {
@@ -31,6 +32,7 @@ struct Romaji: Sendable {
             table[index].match = (String(fields[1]), consumed)
         }
         rules = table
+        asciiTransitions = (UInt8(0)..<128).map { table[0].next[Character(Unicode.Scalar($0))] }
         self.prefixes = prefixes
     }
 
@@ -92,9 +94,9 @@ struct Romaji: Sendable {
         } else if i + 1 < keys.count, c == keys[i + 1], "bcdfghjklmpqrstvwxyz".contains(c) {
             return ("っ", 1)
         }
-        var index = 0
-        var match: (String, Int)?
-        for character in keys[i..<min(i + 4, keys.count)] {
+        guard var index = asciiTransitions[Int(byte)] else { return (String(c), 1) }
+        var match = rules[index].match
+        for character in keys[(i + 1)..<min(i + 4, keys.count)] {
             guard let next = rules[index].next[character] else { break }
             index = next
             if let value = rules[index].match { match = value }
