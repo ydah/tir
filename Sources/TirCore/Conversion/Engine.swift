@@ -38,7 +38,7 @@ public struct Engine: Converter {
 
     public func reading(_ input: String, final: Bool = true) -> String {
         let original = Array(input)
-        return reading(original, keys: normalized(original), final: final)
+        return reading(original, keys: normalized(input, characters: original), final: final)
     }
 
     private func reading(_ original: [Character], keys: [Character], final: Bool = true,
@@ -47,7 +47,11 @@ public struct Engine: Converter {
         var i = 0
         while i < keys.count {
             let (kana, count) = romaji.step(keys, at: i, final: final)
-            result += count == 1 && kana == String(keys[i]) && keys[i].isASCII ? String(original[i]) : kana
+            if count == 1, original[i] != keys[i], keys[i].isASCII, kana == String(keys[i]) {
+                result.append(original[i])
+            } else {
+                result += kana
+            }
             i += count
             if kana == "ん", count == 1, keys[i - 1] == "n", i + 2 < keys.count,
                keys[i] == "n", keys[i + 1] == "y", "auo".contains(keys[i + 2]),
@@ -59,8 +63,12 @@ public struct Engine: Converter {
         return result
     }
 
-    private func normalized(_ input: [Character]) -> [Character] {
-        input.map { $0.isASCII ? Character($0.lowercased()) : Character(String($0).kana(offset: -96)) }
+    private func normalized(_ input: String, characters: [Character]) -> [Character] {
+        if input.utf8.allSatisfy({ $0 < 128 && !(65...90).contains($0) }) { return characters }
+        return characters.map { character in
+            guard let byte = character.asciiValue else { return Character(String(character).kana(offset: -96)) }
+            return (65...90).contains(byte) ? Character(Unicode.Scalar(byte + 32)) : character
+        }
     }
 
     public func completion(_ input: String) -> String? {
@@ -442,7 +450,13 @@ public struct Engine: Converter {
         if kana == "かい" {
             guard end < keys.count, "たて".contains(romaji.step(keys, at: end, final: true).0) else { return nil }
         }
-        let prefix = choices.contains { !$0.left.isEmpty } ? reading(String(keys[..<start].suffix(24))) : nil
+        let prefix: String?
+        if choices.contains(where: { !$0.left.isEmpty }) {
+            let prefixKeys = Array(keys[..<start].suffix(24))
+            prefix = reading(prefixKeys, keys: prefixKeys)
+        } else {
+            prefix = nil
+        }
         let preceding = prefix.map { start < 8 ? String(context.suffix(8)) + $0 : $0 } ?? ""
         func atBoundary(_ index: Int) -> Bool {
             index == keys.count || "、。！？,.!?".contains(keys[index])
@@ -570,7 +584,7 @@ public struct Engine: Converter {
     private func edges(_ input: String, context: String, reachableOnly: Bool = false,
                        lookups: inout Mozc.Lookups?) -> ([Character], [[Edge]]) {
         let raw = Array(input)
-        let keys = normalized(raw)
+        let keys = normalized(input, characters: raw)
         var graph = [[Edge]](repeating: [], count: raw.count)
         guard !raw.isEmpty else { return (raw, graph) }
         let n = raw.count

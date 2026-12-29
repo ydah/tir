@@ -67,12 +67,13 @@ struct Romaji: Sendable {
 
     func step(_ keys: [Character], at i: Int, final: Bool) -> (String, Int) {
         let c = keys[i]
-        guard c.isASCII else { return (String(c), 1) }
+        guard let byte = c.asciiValue else { return (String(c), 1) }
         func isDigit(_ index: Int) -> Bool {
-            index < keys.count && keys[index].isASCII && keys[index].isNumber
+            guard index < keys.count, let byte = keys[index].asciiValue else { return false }
+            return (48...57).contains(byte)
         }
         // Live conversion can reread a suffix without the digit before a separator.
-        if c.isNumber || (i == 0 && c == "-" && isDigit(1)) {
+        if (48...57).contains(byte) || (i == 0 && byte == UInt8(ascii: "-") && isDigit(1)) {
             var end = i + 1
             while end < keys.count {
                 if isDigit(end) { end += 1 }
@@ -81,7 +82,7 @@ struct Romaji: Sendable {
             }
             return (String(keys[i..<end]), end - i)
         }
-        if c == "n" {
+        if byte == UInt8(ascii: "n") {
             if i + 1 == keys.count { return (final ? "ん" : "n", 1) }
             if keys[i + 1] == "n", i + 2 < keys.count,
                "aiueo".contains(keys[i + 2])

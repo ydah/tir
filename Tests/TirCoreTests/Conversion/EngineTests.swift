@@ -9,10 +9,12 @@ import TirCore
         ("n'ya", "んや"), ("gakkou", "がっこう"), ("matcha", "まっちゃ"),
         ("shashin", "しゃしん"), ("xtu", "っ"), ("katakana,ne.", "かたかな、ね。"),
         ("カタカナ", "かたかな"), ("nyuuryoku", "にゅうりょく"),
-        ("xtsu", "っ"), ("nka", "んか"), ("n🙂", "ん🙂")
+        ("xtsu", "っ"), ("nka", "んか"), ("n🙂", "ん🙂"),
+        ("KaQ", "かQ"), ("-12,345.67,nyu", "-12,345.67、にゅ")
     ] {
         #expect(engine.reading(keys) == reading)
     }
+    #expect(engine.reading("カ\u{3099}\r\n").utf8.elementsEqual("か\u{3099}\r\n".utf8))
     #expect(engine.reading("shashin", final: false) == "しゃしn")
     #expect(engine.reading("ky", final: false) == "ky")
     #expect(engine.candidates("kyouh").first?.text == "きょうh")
