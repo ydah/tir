@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import TirCore
 
@@ -46,4 +47,79 @@ func liveSpaceAfterEnglishCommitsAndInsertsASpace(heldPrefix: Bool) {
     #expect(session.marked == "亜美氏")
     #expect(session.handle(.space) == "")
     #expect(session.choices == ["阿部氏", "亜美氏"])
+}
+
+@Test(arguments: [Key.space, .up, .down], [false, true])
+func openingLiveChoicesKeepsJapaneseBeforeMixedCaseInput(key: Key, offered: Bool) {
+    let keys = "kyouhaekidekaigiwoshitafooBar"
+    var session = Composition(engine: Engine(), live: true)
+    for character in keys { session.handle(.text(String(character))) }
+
+    if offered {
+        let raw = Candidate(segments: [Segment(raw: keys, text: keys)], cost: 0)
+        session.offer([raw], generation: session.generation)
+    }
+    let preview = "今日は駅でkaigiwoshitafooBar"
+    #expect(session.marked == preview)
+    #expect(session.handle(key) == "")
+    #expect(session.raw == keys)
+    #expect(session.choices.first == preview)
+    #expect(session.choices.contains(keys))
+    #expect(session.handle(.enter) == preview)
+}
+
+@Test func liveSpaceRespectsAPreferenceForRawInput() {
+    let keys = "kyouhaekidekaigiwoshitafooBar"
+    var session = Composition(engine: Engine(), live: true)
+    session.preferences = [keys: [keys: 800]]
+    for character in keys { session.handle(.text(String(character))) }
+
+    #expect(session.marked == "今日は駅でkaigiwoshitafooBar")
+    #expect(session.handle(.space) == keys + " ")
+}
+
+@Test(arguments: [Key.space, .up, .down])
+func openingLiveChoicesFindsARegisteredWordAcrossAnEnglishSplit(key: Key) throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "pingserver\t応答確認サーバー\n".write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    var session = Composition(engine: engine, live: true)
+    for character in "pingserver" { session.handle(.text(String(character))) }
+
+    #expect(session.marked == "pingserver")
+    #expect(session.handle(key) == "")
+    #expect(session.choices.first == "応答確認サーバー")
+    #expect(session.handle(.enter) == "応答確認サーバー")
+}
+
+@Test(arguments: [
+    ("githubactions", "GitHub Actions"),
+    ("githubactions.yml", "githubactions.yml"),
+    ("GitHubCopilot", "GitHubCopilot"),
+    ("SomeObjectName", "SomeObjectName"),
+    ("fetchUserDetails", "fetchUserDetails"),
+    ("12github,", "12GitHub,"),
+    ("12github.", "12GitHub."),
+])
+func liveSpaceCommitsEnglishAliasesAndLiterals(keys: String, expected: String) {
+    var session = Composition(engine: Engine(), live: true)
+    for character in keys { session.handle(.text(String(character))) }
+
+    #expect(session.handle(.space) == expected + " ")
+    #expect(session.choices.isEmpty)
+}
+
+@Test(arguments: [Key.space, .up, .down])
+func liveChoicesKeepEnglishPunctuationUnlessAnExplicitChoiceWins(key: Key) {
+    var session = Composition(engine: Engine(), live: true)
+    for character in "12github," { session.handle(.text(String(character))) }
+
+    var direct = session
+    #expect(direct.handle(key) == (key == .space ? "12GitHub, " : ""))
+    if key != .space { #expect(direct.choices.first == "12GitHub,") }
+
+    session.preferences = ["12github,": ["12GitHub、": 800]]
+    #expect(session.handle(key) == "")
+    #expect(session.choices.first == "12GitHub、")
 }
