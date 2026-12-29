@@ -24,6 +24,12 @@ import TirCore
     てょ	0	0	300	てょ
     を	0	0	300	を
     つかう	0	0	300	使う
+    ぉ	0	0	300	ぉ
+    か	0	0	300	か
+    ほ	0	0	300	歩
+    よむ	0	0	300	読む
+    うご	0	0	300	ウゴ
+    うごく	0	0	300	動く
     """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     let dictionary = directory.appending(path: "dictionary.bin")
@@ -35,6 +41,8 @@ import TirCore
         ("shochishimashita", "処置しました"),
         ("gitdecommit", "gitでcommit"),
         ("pythonwotsukau", "Pythonを使う"),
+        ("Gemfile.lockwoyomu", "Gemfile.lockを読む"),
+        ("localhostdeugoku", "localhostで動く"),
     ] {
         var session = Composition(engine: engine, live: true)
         for key in input { #expect(session.handle(.text(String(key))) == "") }
