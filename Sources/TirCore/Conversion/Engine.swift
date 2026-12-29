@@ -740,6 +740,7 @@ public struct Engine: Converter {
             if particle == "の", end + length < keys.count { cues[end + length] = .programmingLanguage }
         }
         let prefixKeys = identifier.map { Array(keys[..<$0.lowerBound]) } ?? keys
+        var englishPrefixEnd: Int?
         for i in keys.indices where reachable[i] {
             var hasUserOverride = false
             var bonuses: [(index: Int, amount: Int)] = []
@@ -805,6 +806,7 @@ public struct Engine: Converter {
                             let ambiguityCost = noun == nil ? 0 : 500
                             add(end, Word(text: word.text, cost: word.cost - bias - bonus + ambiguityCost,
                                             left: noun?.left ?? 0, right: noun?.right ?? 0))
+                            if i == 0 { englishPrefixEnd = end }
                             addLanguageCue(word.text, endingAt: end, in: keys)
                         }
                     }
@@ -978,7 +980,16 @@ public struct Engine: Converter {
             && romaji.prefixes.contains(letters.lowercased())
         let opaque = !letters.isEmpty && !pending
         let penalty = dictionary == nil ? 0 : kana.count * 4500
-        let rawCost = identifier == nil && opaque && letters.count * 2 > kana.count ? 4500 : 18000 + penalty
+        var preferRaw = identifier == nil && opaque && letters.count * 2 > kana.count
+        // A known English prefix can inflate the count of letters left after romaji conversion.
+        if preferRaw, let englishPrefixEnd, englishPrefixEnd < n,
+           let body = particleBody(raw[englishPrefixEnd...]), body.count >= 2 {
+            let suffix = String(body)
+            let hasFallbackWord = dictionary?.hasConnections != true && Self.japanese[suffix] != nil
+            preferRaw = user[suffix] == nil && !hasFallbackWord
+                && (dictionary.map { words(suffix, in: $0).words.isEmpty } ?? true)
+        }
+        let rawCost = preferRaw ? 4500 : 18000 + penalty
         let kanaCost = opaque ? 16000 + penalty : (pending ? 7000 : 12000) + penalty
         var fallback = [Word(text: input, cost: rawCost - bias)]
         if identifier == nil {
