@@ -63,6 +63,8 @@ import TirCore
         "かくにん\t0\t0\t100\t確認", "へんしん\t0\t0\t100\t返信", "ありがとう\t0\t0\t100\tありがとう",
         "くも\t0\t0\t100\t雲", "くもん\t0\t0\t100\t公文", "の\t0\t0\t100\tの", "おす\t0\t0\t100\t押す",
         "おしね\t0\t0\t100\t晩稲",
+        "ご\t0\t0\t100\tご", "かくに\t0\t0\t400\t角煮", "へんし\t0\t0\t400\t変死",
+        "しえん\t0\t0\t100\t支援", "しえな\t0\t0\t500\tシエナ",
     ]
     try words.joined(separator: "\n").write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -76,6 +78,8 @@ import TirCore
         ("nyanko", "にゃんこ"), ("shinnyou", "しんにょう"), ("kinyuu", "記入"), ("kinnyuu", "金融"),
         ("hyoujunnyuuryoku", "標準入力"), ("nihonnyuukoku", "日本入国"),
         ("kinnyuugaku", "金融学"), ("kinnyuukikan", "金融機関"), ("kinnyuujigawa", "金熊寺川"),
+        ("gokakuninonegaishimasu", "ご確認お願いします"), ("gohenshinonegaishimasu", "ご返信お願いします"),
+        ("shienarigatou", "支援ありがとう"),
     ] {
         let candidates = engine.candidates(keys)
         #expect(candidates.first?.text == text, Comment(rawValue: keys))
