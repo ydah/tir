@@ -30,8 +30,16 @@ import TirCore
     よむ	0	0	300	読む
     うご	0	0	300	ウゴ
     うごく	0	0	300	動く
+    えき	0	0	100	駅
+    えき	0	1	100	液
+    のち	1	0	100	後
+    の	0	0	100	の
+    ちか	0	0	100	地下
+    ちかく	0	0	100	近く
+    に	0	0	100	に
+    すむ	0	0	100	住む
     """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try "2\n0\n500\n500\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     let dictionary = directory.appending(path: "dictionary.bin")
     try Engine.buildDictionary(from: directory, to: dictionary)
     let engine = try Engine(dictionary: dictionary, userDictionary: nil)
@@ -48,6 +56,15 @@ import TirCore
         for key in input { #expect(session.handle(.text(String(key))) == "") }
         #expect(session.marked == expected, "\(input)")
         #expect(session.handle(.enter) == expected, "\(input)")
+    }
+
+    for repeatPreview in [false, true] {
+        var session = Composition(engine: engine, live: true)
+        for key in "ekinochik" { session.handle(.text(String(key))) }
+        if repeatPreview { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        for key in "akunisumu" { session.handle(.text(String(key))) }
+        #expect(session.marked == "駅の近くに住む")
+        #expect(session.handle(.enter) == "駅の近くに住む")
     }
 
     var session = Composition(engine: engine, live: true)
