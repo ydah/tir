@@ -168,7 +168,7 @@ public struct Engine: Converter {
     private func path(in raw: [Character], keys: [Character], firstSlash: Int?) -> Range<Int>? {
         let componentStart = (raw.lastIndex(of: "/") ?? -1) + 1
         let directories = [
-            "app", "build", "cache", "config", "desktop", "docs", "documents", "downloads", "etc", "home", "lib",
+            "app", "bin", "build", "cache", "config", "desktop", "docs", "documents", "downloads", "etc", "home", "lib",
             "logs", "log", "opt", "src", "tests", "test", "tmp", "usr", "var",
         ]
         func isPathCharacter(_ character: Character) -> Bool {
@@ -209,9 +209,10 @@ public struct Engine: Converter {
         }
         if let dot = raw.lastIndex(of: "."), componentStart < dot, raw[..<dot].allSatisfy(isPathCharacter) {
             // Match longer extensions before their prefixes so only the suffix is read as Japanese.
-            let extensions = ["swiftinterface", "swiftmodule", "swiftdoc", "jsonnet", "jsonl", "swift", "toml",
-                              "yaml", "json", "html", "jpeg", "txt", "yml", "css", "csv", "pdf", "png", "jpg",
-                              "cpp", "tsx", "jsx", "log", "env", "md", "rb", "py", "js", "ts", "rs", "go"]
+            let extensions = ["swiftinterface", "swiftmodule", "swiftdoc", "jsonnet", "config", "jsonl", "swift",
+                              "toml", "yaml", "json", "html", "jpeg", "lock", "txt", "yml", "css", "csv", "tsv",
+                              "pdf", "png", "jpg", "cpp", "tsx", "jsx", "log", "env", "sql", "xml", "md", "rb",
+                              "py", "js", "ts", "rs", "go", "sh"]
             if let ext = extensions.first(where: { raw[(dot + 1)...].starts(with: $0) }) {
                 let end = dot + 1 + ext.count
                 if end == raw.count || hasPathSuffix(after: end) { return pathRange(endingAt: end) }
@@ -1155,7 +1156,7 @@ public struct Engine: Converter {
     Notion Figma Discord Outlook Gmail Excel PowerPoint Word Keynote Numbers Pages Finder
     spreadsheet document slide presentation meeting agenda minutes calendar schedule deadline
     task ticket report summary screenshot attachment feedback draft comment approval invoice
-    irb iPhone
+    irb iPhone localhost PyTorch ping
     """.split(whereSeparator: \.isWhitespace).map(String.init)
 
     private static let english = englishWithCorrections + additionalEnglish

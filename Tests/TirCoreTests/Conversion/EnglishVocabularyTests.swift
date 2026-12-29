@@ -20,6 +20,9 @@ import TirCore
     ("Issuewoyomu", "Issueを読む"),
     ("issuewoyomu", "issueを読む"),
     ("rakewoyomu", "rakeを読む"),
+    ("localhostdekaihatsu", "localhostで開発"),
+    ("pytorchdejissou", "PyTorchで実装"),
+    ("10.0.0.1nipingsuru", "10.0.0.1にpingする"),
 ])
 func englishVocabularyInJapanese(keys: String, expected: String) {
     #expect(Engine().candidates(keys).first?.text == expected)
@@ -41,6 +44,8 @@ func englishVocabularyKeepsLiteralInput(keys: String) {
 
 @Test func englishVocabularyCompletion() {
     #expect(Engine().completion("gemfi") == "Gemfile")
+    #expect(Engine().completion("pyt") == "Python")
+    #expect(Engine().completion("pyto") == "PyTorch")
 }
 
 @Test(arguments: [
@@ -52,6 +57,7 @@ func englishVocabularyKeepsLiteralInput(keys: String) {
     ("deno", "での"),
     ("hanami", "はなみ"),
     ("rake", "らけ"),
+    ("pinku", "ぴんく"),
     ("darakenoshigoto", "だらけのしごと"),
     ("hashirakereba", "はしらければ"),
 ])
@@ -71,6 +77,8 @@ func englishVocabularyKeepsJapaneseCandidates(keys: String, expected: String) {
     ("ippunkan", "IP"),
     ("ossan", "OS"),
     ("oshiete", "OS"),
+    ("pingu", "ping"),
+    ("pingyou", "ping"),
 ])
 func englishVocabularyKeepsKanaConsonants(keys: String, acronym: String) {
     #expect(!Engine().lattice(keys)[0].contains { $0.text == acronym })

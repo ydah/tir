@@ -46,6 +46,9 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | 打つキー | 変換結果 |
 | --- | --- |
 | `lib/app.rbwoyomu` | lib/app.rbを読む |
+| `Gemfile.lockwoyomu` | Gemfile.lockを読む |
+| `/usr/local/binwomiru` | /usr/local/binを見る |
+| `localhostdeugoku` | localhostで動く |
 | `created_atdenaraberu` | created_atで並べる |
 | `fetchDatawoyobidasu` | fetchDataを呼び出す |
 | `.envwoyomikomu` | .envを読み込む |
@@ -57,6 +60,8 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `kekkawolog/test.lognihakidasu` | 結果をlog/test.logに吐き出す |
 
 `hanami` と `Hanami` のように英単語とローマ字のつづりが重なるときは、先頭を大文字にすると英語を優先します。打った英字をそのまま確定するには、F10を押してからEnterを押します。
+
+URLやメールアドレスの後ろに日本語を続けるときは、区切りたいところでF10を押します。たとえば `https://example.com`、F10、`wohiraku`、Space、Enterの順に打つと「https://example.comを開く」になります。
 
 ### 前後の言葉に合わせて漢字を選ぶ
 
@@ -82,7 +87,7 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 
 `kinyuu` と打った後でも、変換候補から「金融」を選べます。
 
-「ん」の後ろに別の単語が続くときも、アポストロフィなしで打てます。公開辞書を使うと、`gohenshinarigatougozaimasu` で「ご返信ありがとうございます」、`gokakuninyoroshikuonegaishimasu` で「ご確認よろしくお願いします」を候補から選べます。
+公開辞書を使うと、「ん」と次の単語の区切りを推測します。たとえば `gohenshinarigatougozaimasu` で「ご返信ありがとうございます」、`gokakuninyoroshikuonegaishimasu` で「ご確認よろしくお願いします」を候補から選べます。
 
 ### あいさつの打ち間違いを候補から直す
 

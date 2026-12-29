@@ -19,6 +19,13 @@ import TirCore
         ("main.jsonlをyomu", "main.jsonlを読む"),
         ("main.tsxwoyomu", "main.tsxを読む"),
         ("main.jsxwoyomu", "main.jsxを読む"),
+        ("Gemfile.lockwoyomu", "Gemfile.lockを読む"),
+        ("bin/setup.shwoyomu", "bin/setup.shを読む"),
+        ("db/schema.sqlwoyomu", "db/schema.sqlを読む"),
+        ("settings.xmlwoyomu", "settings.xmlを読む"),
+        ("Cargo.tomlwoyomu", "Cargo.tomlを読む"),
+        ("data.tsvwoyomu", "data.tsvを読む"),
+        ("app.configwoyomu", "app.configを読む"),
         ("./src/main.swiftdekaku", "./src/main.swiftで書く"),
         ("task_idwoyomu", "task_idを読む"),
         ("my_frameworkwoyomu", "my_frameworkを読む"),
@@ -39,6 +46,8 @@ import TirCore
         "https://example.com/main.swiftwoyomu", "www.example.com/main.swiftwoyomu",
         "lib/foo.swiftmodule", "lib/SwiftModule.swiftmodule", "main.swiftmodule", "main.jsonnet",
         "user@example.com.swiftwoyomu", "~/GitHub/README.md",
+        "Gemfile.lock", "bin/setup.sh", "data.tsv", "https://example.com/app.configwoyomu",
+        "www.example.com/Gemfile.lockwoyomu", "user@example.com.xmlwoyomu",
     ] {
         #expect(engine.candidates(raw).first?.text == raw)
     }
@@ -48,6 +57,7 @@ import TirCore
     let engine = Engine()
     for (raw, expected) in [
         ("/tmpniiku", "/tmpに行く"),
+        ("/usr/local/binwomiru", "/usr/local/binをみる"),
         ("/var/lognimadeiku", "/var/logにまで行く"),
         ("~/Downloadsniiku", "~/Downloadsに行く"),
         ("~/Downloadsni", "~/Downloadsに"),
@@ -74,6 +84,7 @@ import TirCore
         "/tmpwork", "/var/notify", "/tmp/tomodachi", "/tmp/blacktomato", "/tmpni3", "lib/app.logwo2", "kekkawolog/test.log",
         "https://example.com/test.logwoyomu", "www.example.com/test.logwoyomu", "user@example.com.logwoyomu",
         "2026/12/29",
+        "/usr/local/bin", "/usr/local/binary",
     ] {
         #expect(engine.candidates(raw).first?.text == raw)
     }
