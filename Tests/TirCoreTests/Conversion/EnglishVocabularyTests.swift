@@ -22,6 +22,8 @@ import TirCore
     ("rakewoyomu", "rakeを読む"),
     ("localhostdekaihatsu", "localhostで開発"),
     ("pytorchdejissou", "PyTorchで実装"),
+    ("mainnima-jisuru", "mainにマージする"),
+    ("aimoderu", "AIモデル"),
     ("10.0.0.1nipingsuru", "10.0.0.1にpingする"),
     ("node.jswoyomu", "node.jsを読む"),
     ("vscodedekaku", "VSCodeで書く"),
