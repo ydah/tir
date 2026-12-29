@@ -17,6 +17,7 @@ test "$("$dev" type 3.14desu)" = "3.14です
 3.14です"
 test "$("$dev" convert 1234567 | sed -n '2p')" = "1,234,567"
 test "$("$dev" convert 2026-12-30 | sed -n '2p')" = "2026年12月30日"
+test "$("$dev" convert arigatougoziamasu | sed -n '2p')" = "ありがとうございます"
 "$dev" convert kyou | sed -n '2p' | grep -Eq '^[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日$'
 "$dev" convert ima | sed -n '2p' | grep -Eq '^[0-9]{2}:[0-9]{2}$'
 test "$("$dev" type kyouhagithubnipushshita)" = "きょうはGitHubにpushした

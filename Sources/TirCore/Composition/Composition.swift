@@ -371,8 +371,11 @@ public struct Composition: Sendable {
     }
 
     private mutating func choose() {
-        let values = (Self.calendarChoices(engine.reading(raw)) + Self.numberChoices(raw))
+        var values = (Self.calendarChoices(engine.reading(raw)) + Self.numberChoices(raw))
             .filter { $0 != paths.first?.text }
+        if let phrase = Self.phraseChoice(raw), !paths.contains(where: { $0.text == phrase }) {
+            values.append(phrase)
+        }
         phase = .choosing(generatedCount: values.count)
         guard !values.isEmpty else { return }
         paths.removeAll { values.contains($0.text) }
