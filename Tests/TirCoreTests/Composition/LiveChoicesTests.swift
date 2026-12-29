@@ -19,6 +19,73 @@ func openingLiveChoicesReconsidersUncommittedInput(key: Key, rerankedPreview: Bo
     #expect(session.handle(.enter) == "Swiftで開発")
 }
 
+@Test(arguments: [Key.space, .up, .down], [
+    ("amegayamimashita", "あめがやみました", "雨がやみました"),
+    ("はしをかける", "はしをかける", "橋をかける"),
+    ("ohiruhananinishiyou", "おひるはなににしよう", "お昼はなににしよう"),
+    ("わたしをいたわってくれた", "わたしをいたわってくれた", "私をいたわってくれた"),
+])
+func openingLiveChoicesPrefersKnownJapaneseWordsOverUnregisteredKana(
+    key: Key, example: (input: String, reading: String, converted: String)
+) {
+    let engine = Engine()
+    for idleSearch in [false, true] {
+        var session = Composition(engine: engine, live: true)
+        for character in example.input { session.handle(.text(String(character))) }
+        if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+
+        #expect(session.handle(key) == "")
+        #expect(session.choices.first == example.converted)
+        #expect(session.choices.contains(example.reading))
+        #expect(session.handle(.enter) == example.converted)
+    }
+}
+
+@Test(arguments: [
+    ("ウカガエル", "うかがえる"),
+    ("かぶしきがいしゃにかいしょうする", "かぶしきがいしゃにかいしょうする"),
+    ("nekogahizanouedeneteiru", "ねこがひざのうえでねている"),
+])
+func openingLiveChoicesKeepsAnUnsupportedReading(example: (input: String, reading: String)) {
+    var session = Composition(engine: Engine(), live: true)
+    for character in example.input { session.handle(.text(String(character))) }
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.first == example.reading)
+}
+
+@Test(arguments: ["あめがやみました", "amegayamimashita"])
+func openingLiveChoicesKeepsRegisteredKana(registration: String) throws {
+    let kana = "あめがやみました"
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "\(registration)\t\(kana)\n".write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    var session = Composition(engine: engine, live: true)
+    for character in "amegayamimashita" { session.handle(.text(String(character))) }
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.first == kana)
+}
+
+@Test func openingLiveChoicesKeepsLearnedKana() throws {
+    let input = "amegayamimashita", kana = "あめがやみました"
+    var session = Composition(engine: Engine(), live: true)
+    session.sessionLearning = true
+    for character in input { session.handle(.text(String(character))) }
+    session.handle(.space)
+    let index = try #require(session.choices.firstIndex(of: kana))
+    #expect(session.handle(.text(String(index + 1))) == kana)
+    for character in input { session.handle(.text(String(character))) }
+    session.handle(.space)
+    #expect(session.choices.first == kana)
+
+    session.reset()
+    session.sessionLearning = false
+    session.preferences = [input: [kana: 1]]
+    for character in input { session.handle(.text(String(character))) }
+    session.handle(.space)
+    #expect(session.choices.first == kana)
+}
+
 @Test(arguments: [false, true])
 func liveSpaceAfterEnglishCommitsAndInsertsASpace(heldPrefix: Bool) {
     var session = Composition(engine: Engine(), live: true)
