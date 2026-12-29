@@ -1,0 +1,84 @@
+import Foundation
+import Testing
+import TirCore
+
+@Test func legalAndPouringCollocationsUseLocalContext() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    けいほう	0	0	300	警報
+    けいほう	0	0	500	刑法
+    の	0	0	300	の
+    かいせつしょ	0	0	300	解説書
+    こうぎ	0	0	300	講義
+    こうぎょう	0	0	300	工業
+    じゅぎょう	0	0	300	授業
+    きょうかしょ	0	0	300	教科書
+    つなみ	0	0	300	津波
+    きしょう	0	0	300	気象
+    おちゃ	0	0	300	お茶
+    さけ	0	0	300	酒
+    びーる	0	0	300	ビール
+    あと	0	0	300	後
+    あと	0	0	500	跡
+    ことば	0	0	300	言葉
+    を	0	0	300	を
+    つぐ	0	0	300	次ぐ
+    つぐ	0	0	500	継ぐ
+    つぐ	0	0	700	注ぐ
+    つい	0	0	300	つい
+    つい	0	0	700	注い
+    つぎ	0	0	300	次
+    つぎ	0	0	700	注ぎ
+    だ	0	0	300	だ
+    だした	0	0	300	出した
+    で	0	0	300	で
+    でんわ	0	0	300	電話
+    かった	0	0	300	買った
+    ください	0	0	300	ください
+    のんだ	0	0	300	飲んだ
+    ひ	0	0	300	日
+    に	0	0	300	に
+    ます	0	0	300	ます
+    そっと	0	0	300	そっと
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    for (input, context, expected) in [
+        ("けいほうのかいせつしょ", "", "刑法の解説書"),
+        ("keihounokougi", "", "刑法の講義"),
+        ("keihounojugyou", "", "刑法の授業"),
+        ("keihounokyoukasho", "", "刑法の教科書"),
+        ("けいほうのこうぎょう", "", "警報の工業"),
+        ("tsunamikeihou", "", "津波警報"),
+        ("kishoukeihounokaisetsusho", "", "気象警報の解説書"),
+        ("tsunaminokeihounokaisetsusho", "", "津波の警報の解説書"),
+        ("けいほうのかいせつしょ", "津波の", "警報の解説書"),
+        ("ochawotsugu", "", "お茶を注ぐ"),
+        ("bi-ruwotsuida", "", "ビールを注いだ"),
+        ("おちゃをついでください", "", "お茶を注いでください"),
+        ("さけをそっとつぎます", "", "酒をそっと注ぎます"),
+        ("tsugu", "お茶を", "注ぐ"),
+        ("tsugimasu", "酒をそっと", "注ぎます"),
+        ("atowotsugu", "", "跡を継ぐ"),
+        ("ことばをつぐ", "", "言葉を継ぐ"),
+        ("sakewotsuinonda", "", "酒をつい飲んだ"),
+        ("さけをついだした", "", "酒をつい出した"),
+        ("さけをついでんわでかった", "", "酒をつい電話で買った"),
+        ("さけをつぎのひにのんだ", "", "酒を次の日に飲んだ"),
+    ] {
+        let candidate = engine.candidates(input, context: context).first
+        #expect(candidate?.text == expected, "\(context)\(input)")
+        #expect(candidate?.segments.map(\.raw).joined() == input)
+    }
+
+    let user = root.appending(path: "user.tsv")
+    try "けいほう\t警報\nつぐ\t継ぐ\n".write(to: user, atomically: true, encoding: .utf8)
+    let customized = try Engine(dictionary: file, userDictionary: user)
+    #expect(customized.candidates("けいほうのかいせつしょ").first?.text == "警報の解説書")
+    #expect(customized.candidates("ochawotsugu").first?.text == "お茶を継ぐ")
+}
