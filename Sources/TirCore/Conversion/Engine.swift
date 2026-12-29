@@ -847,7 +847,9 @@ public struct Engine: Converter {
                    !hasUserOverride, let lexicon = lookup {
                     let matches = words(kana + "ん", in: lexicon).words
                     if !matches.isEmpty, hasNasalContinuation(at: j + 1, in: keys, dictionary: lexicon) {
-                        for word in matches { addAlternative(j + 1, word, costAdjustment: 5000) }
+                        let politeContinuation = (part == "の" && consumeKana("おねがいします", in: keys, at: j + 1) != nil)
+                            || (part == "な" && consumeKana("ありがとう", in: keys, at: j + 1) != nil)
+                        for word in matches { addAlternative(j + 1, word, costAdjustment: politeContinuation ? 0 : 5000) }
                     }
                 }
                 if length == 3, keys[j] == "n", keys[j + 1] == "y",
