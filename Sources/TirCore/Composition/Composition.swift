@@ -21,6 +21,7 @@ public struct Composition: Sendable {
     private var paths: [Candidate] = []
     private var deferred: [Candidate]?
     private var stableCount = 0
+    private var rankedSuffix = false
     private var lookups: Mozc.Lookups? = Mozc.Lookups()
     public var context = ""
     public var preferences: Replay.Preferences = [:]
@@ -104,6 +105,11 @@ public struct Composition: Sendable {
         segment.text.utf8.allSatisfy { $0 < 128 } && segment.text.contains(where: \.isLetter)
     }
 
+    private var endsWithEnglish: Bool {
+        guard let tail = segments.last, Self.isEnglish(tail) else { return false }
+        return segments.dropLast().allSatisfy { $0.text.allSatisfy(\.isASCII) }
+    }
+
     public mutating func reset() {
         generation &+= 1
         reverted = nil
@@ -111,6 +117,7 @@ public struct Composition: Sendable {
         paths = []
         deferred = nil
         stableCount = 0
+        rankedSuffix = false
         lookups = Mozc.Lookups()
         selected = 0
         if !isDirect { phase = .typing }
@@ -169,18 +176,19 @@ public struct Composition: Sendable {
         return prioritize(results, for: input)
     }
 
-    public mutating func offer(_ candidates: [Candidate], generation: Int) {
+    public mutating func offer(_ candidates: [Candidate], generation: Int, rerankingPreview: Bool = false) {
         guard generation == self.generation, phase == .typing, !raw.isEmpty else { return }
-        let fixed = stable
         let valid = candidates.filter {
-            $0.segments.starts(with: fixed) && $0.segments.map(\.raw).joined() == raw && !$0.text.isEmpty
+            $0.segments.map(\.raw).joined() == raw && !$0.text.isEmpty
         }
         guard !valid.isEmpty else { return }
+        if !live || !rerankingPreview { deferred = valid }
         if live {
+            let fixed = stable
+            let preview = valid.filter { $0.segments.starts(with: fixed) }
+            guard !preview.isEmpty else { return }
             stableCount = fixed.count
-            paths = prioritize(valid, for: raw)
-        } else {
-            deferred = valid
+            paths = prioritize(preview, for: raw)
         }
     }
 
@@ -213,6 +221,7 @@ public struct Composition: Sendable {
         let suffix = String(raw.dropFirst(offset))
         selected = 0
         phase = .typing
+        rankedSuffix = false
         if fixed.isEmpty || suffix.isEmpty {
             stableCount = 0
             paths = raw.isEmpty ? [] : ranked(raw)
@@ -225,6 +234,7 @@ public struct Composition: Sendable {
             return fixed.map(\.text).joined()
         } else {
             stableCount = fixed.count
+            rankedSuffix = true
             paths = promoted(ranked(suffix).map { Candidate(segments: fixed + $0.segments, cost: $0.cost) })
         }
         return ""
@@ -284,6 +294,7 @@ public struct Composition: Sendable {
             guard phase == .typing else { return nil }
             paths = []
             stableCount = 0
+            rankedSuffix = false
             phase = .editingKeys(key == .start ? 0 : raw.count - 1)
         case .forward, .end, .forwardDelete: return nil
         case .enter: return commit()
@@ -292,6 +303,7 @@ public struct Composition: Sendable {
                 phase = .typing
                 selected = 0
                 stableCount = 0
+                rankedSuffix = false
                 paths = ranked(raw)
             } else if key == .escape {
                 reset()
@@ -301,13 +313,20 @@ public struct Composition: Sendable {
                 return refresh()
             }
         case .space, .up, .down:
-            if key == .space, phase == .typing || (paths.count == 1 && marked == raw),
-               let tail = segments.last, Self.isEnglish(tail),
-               segments.dropLast().allSatisfy({ $0.text.allSatisfy(\.isASCII) }) {
+            if key == .space, phase == .typing || (paths.count == 1 && marked == raw), endsWithEnglish {
                 return commit() + " "
             }
             if phase == .typing {
-                if let pending { paths = prioritize(pending, for: raw) }
+                if let pending {
+                    paths = prioritize(pending, for: raw)
+                } else if rankedSuffix, let preview = paths.first {
+                    paths = ranked(raw)
+                    if !paths.contains(where: { $0.text == preview.text }) {
+                        paths.insert(preview, at: min(paths.count, Self.pageSize - 1))
+                        paths = promoted(paths)
+                    }
+                }
+                if key == .space, rankedSuffix, endsWithEnglish { return commit() + " " }
                 choose()
             } else {
                 selected = (selected + (key == .up ? -1 : 1) + paths.count) % paths.count

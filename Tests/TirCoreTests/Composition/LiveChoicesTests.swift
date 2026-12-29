@@ -6,7 +6,7 @@ func openingLiveChoicesReconsidersUncommittedInput(key: Key, rerankedPreview: Bo
     var session = Composition(engine: Engine(), live: true)
     for character in "swiftdekaihatsu" { session.handle(.text(String(character))) }
     if rerankedPreview {
-        session.offer(session.candidates, generation: session.generation)
+        session.offer(session.candidates, generation: session.generation, rerankingPreview: true)
     }
     let preview = session.marked
     var direct = session
