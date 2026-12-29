@@ -1,6 +1,7 @@
 import Foundation
 
 public struct Engine: Converter {
+    static let conversionLimit = 256
     public var englishBias = 0
     private var romaji = Romaji.standard
     private var dictionary: Mozc?
@@ -82,6 +83,13 @@ public struct Engine: Converter {
         return segment.raw == segment.text
             && segment.raw.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) }
             && englishWords[segment.raw.lowercased()] == nil
+    }
+
+    func isReadingFallback(_ candidate: Candidate) -> Bool {
+        guard dictionary == nil, candidate.segments.count == 1, let segment = candidate.segments.first
+        else { return false }
+        let kana = reading(segment.raw)
+        return segment.text == kana && user[kana]?.contains(kana) != true
     }
 
     private struct Edge {
@@ -591,10 +599,10 @@ public struct Engine: Converter {
         let n = raw.count
         let bias = min(max(-5000, englishBias), 5000)
         let mixedCase = zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
-        let identifier = n <= 256 ? identifier(in: raw, keys: keys, mixedCase: mixedCase) : nil
+        let identifier = n <= Self.conversionLimit ? identifier(in: raw, keys: keys, mixedCase: mixedCase) : nil
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         let literal = input.contains(where: { "_/@\\:".contains($0) }) || mixedCase || isoDate
-        if (literal && identifier == nil) || n > 256 {
+        if (literal && identifier == nil) || n > Self.conversionLimit {
             graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
             if let date = Self.date(input, separator: isoDate ? "-" : "/") {
                 graph[0].append(Edge(end: n, word: Word(text: date, cost: 100)))

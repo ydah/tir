@@ -89,3 +89,19 @@ import TirCore
     #expect(session.handle(.space) == "")
     #expect(session.handle(.enter) == expected)
 }
+
+@Test func automaticCommitRespectsAnExplicitKanaChoice() throws {
+    let keys = String(repeating: "neko", count: 16)
+    let kana = String(repeating: "ねこ", count: 16)
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "\(kana)\t\(kana)\n".write(to: file, atomically: true, encoding: .utf8)
+    var saved = Composition(engine: Engine(), live: true)
+    saved.preferences = [keys: [kana: 1]]
+    let registered = try Composition(engine: Engine(dictionary: nil, userDictionary: file), live: true)
+    for var session in [saved, registered] {
+        for key in keys { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.handle(.space) == "")
+        #expect(session.handle(.enter) == kana)
+    }
+}
