@@ -56,6 +56,9 @@ import TirCore
         "にほん\t0\t0\t100\t日本", "にゅうこく\t0\t0\t100\t入国",
         "きんにゅうじがわ\t0\t0\t100\t金熊寺川",
         "さむく\t0\t0\t100\t寒く", "なる\t0\t0\t100\tなる", "らしい\t0\t0\t100\tらしい",
+        "ごかくにん\t0\t0\t100\tご確認", "よろしく\t0\t0\t100\tよろしく",
+        "おねがいします\t0\t0\t100\tお願いします", "きのう\t0\t0\t100\t機能", "おう\t0\t0\t100\t王",
+        "ごへんしん\t0\t0\t100\tご返信", "ありがとうございます\t0\t0\t100\tありがとうございます",
     ]
     try words.joined(separator: "\n").write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -84,11 +87,25 @@ import TirCore
     #expect(engine.reading("hyoujunnyuuryoku") == "ひょうじゅんにゅうりょく")
     #expect(engine.reading("kinnyuujigawani") == "きんにゅうじがわに")
 
+    var composition = Composition(engine: engine)
+    for (segments, words, kana) in [
+        (["gokakunin", "yoroshiku", "onegaishimasu"], ["ご確認", "よろしく", "お願いします"], "ごかくににょろしくおねがいします"),
+        (["gohenshin", "arigatougozaimasu"], ["ご返信", "ありがとうございます"], "ごへんしなりがとうございます"),
+    ] {
+        let keys = segments.joined()
+        let candidate = engine.candidates(keys).first { $0.text == words.joined() }
+        #expect(candidate?.segments.map(\.text) == words, Comment(rawValue: keys))
+        #expect(candidate?.segments.map(\.raw) == segments)
+        composition.restore(keys)
+        _ = composition.handle(.function(6))
+        #expect(composition.handle(.enter) == kana)
+    }
+    #expect(engine.candidates("kinou").first?.text == "機能")
+
     let raw = "konnyahasamukunarurashii"
     #expect(engine.candidates(raw).first?.segments.first?.raw == "konnya")
     #expect(engine.lattice(raw)[0].contains { $0.text == raw })
     #expect(engine.reading(raw) == "こんにゃはさむくなるらしい")
-    var composition = Composition(engine: engine)
     composition.restore(raw)
     _ = composition.handle(.function(6))
     #expect(composition.handle(.enter) == "こんにゃはさむくなるらしい")
@@ -101,9 +118,11 @@ import TirCore
     #expect(!customized.lattice("konnya")[0].contains { $0.text == "今夜" })
     #expect(customized.candidates("kinnyuu", limit: 2).map(\.text).sorted() == ["ローマ字登録", "金融テスト"])
 
-    try "きんにゅう\t金入\nにほんにゅうこく\t入国テスト\n".write(to: user, atomically: true, encoding: .utf8)
+    try "きんにゅう\t金入\nにほんにゅうこく\t入国テスト\nごへんしなりがとうございます\t返信テスト\n".write(
+        to: user, atomically: true, encoding: .utf8)
     let literal = try Engine(dictionary: file, userDictionary: user)
     #expect(literal.candidates("nihonnyuukoku").first?.text == "入国テスト")
     #expect(literal.reading("kinnyuu") == "きんにゅう")
     #expect(literal.candidates("kinnyuu").first?.text == "金入")
+    #expect(literal.candidates("gohenshinarigatougozaimasu").first?.text == "返信テスト")
 }
