@@ -11,7 +11,7 @@ public struct Composition: Sendable {
     public static let searchLimit = 8 * pageSize
 
     private enum Phase: Equatable {
-        case direct, typing, editingKeys(Int), choosing(calendarCount: Int), suggesting, editing(Int)
+        case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, editing(Int)
     }
 
     private let engine: Engine
@@ -52,7 +52,12 @@ public struct Composition: Sendable {
     private var stable: [Segment] {
         guard live else { return [] }
         // A shorter suffix can collapse several segments into one while a word is incomplete.
-        return Array(segments.prefix(max(stableCount, segments.count - 2)))
+        var count = max(stableCount, segments.count - 2)
+        // Keep the preceding kana so a long vowel before digits cannot become a leading minus.
+        if count > stableCount, segments[count].raw == "-", segments[count + 1].raw.first?.isNumber == true {
+            count -= 1
+        }
+        return Array(segments.prefix(count))
     }
 
     public var choices: [String] {
@@ -366,8 +371,9 @@ public struct Composition: Sendable {
     }
 
     private mutating func choose() {
-        let values = Self.calendarChoices(engine.reading(raw)).filter { $0 != paths.first?.text }
-        phase = .choosing(calendarCount: values.count)
+        let values = (Self.calendarChoices(engine.reading(raw)) + Self.numberChoices(raw))
+            .filter { $0 != paths.first?.text }
+        phase = .choosing(generatedCount: values.count)
         guard !values.isEmpty else { return }
         paths.removeAll { values.contains($0.text) }
         let additions = values.map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
@@ -377,7 +383,7 @@ public struct Composition: Sendable {
     private mutating func commit() -> String {
         let result = display(final: true)
         beforeCorrection = nil
-        if sessionLearning, case .choosing(let calendarCount) = phase, selected > calendarCount,
+        if sessionLearning, case .choosing(let generatedCount) = phase, selected > generatedCount,
            raw.utf8.count <= 256, result.utf8.count <= 256 {
             remember(Segment(raw: raw, text: result))
         }

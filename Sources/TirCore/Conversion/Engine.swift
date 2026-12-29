@@ -566,10 +566,11 @@ public struct Engine: Converter {
         let bias = min(max(-5000, englishBias), 5000)
         let mixedCase = zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
         let identifier = n <= 256 ? identifier(in: raw, keys: keys, mixedCase: mixedCase) : nil
-        let literal = input.contains(where: { "_/@\\:".contains($0) }) || mixedCase
+        let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
+        let literal = input.contains(where: { "_/@\\:".contains($0) }) || mixedCase || isoDate
         if (literal && identifier == nil) || n > 256 {
             graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
-            if let date = Self.date(input) {
+            if let date = Self.date(input, separator: isoDate ? "-" : "/") {
                 graph[0].append(Edge(end: n, word: Word(text: date, cost: 100)))
             }
             return (raw, graph)
@@ -682,7 +683,7 @@ public struct Engine: Converter {
                 let end = j + length
                 if part.utf8.allSatisfy({ $0 < 128 }) {
                     if i == j {
-                        add(end, Word(text: String(raw[i]), cost: keys[i].isLetter ? 9000 : 800))
+                        add(end, Word(text: String(raw[i..<end]), cost: keys[i].isLetter ? 9000 : 800))
                         var k = end
                         while k < n, keys[k].isLetter, keys[k].isASCII,
                               romaji.step(keys, at: k, final: true).0.first?.isASCII == true {
@@ -1013,8 +1014,8 @@ public struct Engine: Converter {
         return dictionary?.withConnectionMatrix(search) ?? search(UnsafeRawBufferPointer(start: nil, count: 0), 0)
     }
 
-    private static func date(_ input: String) -> String? {
-        let parts = input.split(separator: "/", omittingEmptySubsequences: false)
+    private static func date(_ input: String, separator: Character) -> String? {
+        let parts = input.split(separator: separator, omittingEmptySubsequences: false)
         guard parts.count == 3, let year = Int(parts[0]), (1...9999).contains(year),
               let month = Int(parts[1]), let day = Int(parts[2]),
               (1...12).contains(month), (1...31).contains(day) else { return nil }

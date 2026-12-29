@@ -1,0 +1,120 @@
+import Testing
+import TirCore
+
+@Test func numericPunctuationSurvivesTypingAndConversion() {
+    for live in [false, true] {
+        for raw in ["3.14", "-1234.50", "1,234.50", "090-1234-5678", "192.168.1.1", "v1.2.3", "2026-12-30"] {
+            var session = Composition(engine: Engine(), live: live)
+            for key in raw { session.handle(.text(String(key))) }
+            #expect(session.marked == raw, "\(raw), live: \(live)")
+            #expect(session.handle(.enter) == raw)
+            for key in raw { session.handle(.text(String(key))) }
+            #expect(session.handle(.space) == "")
+            #expect(session.handle(.enter) == raw)
+        }
+    }
+}
+
+@Test func numericPunctuationKeepsJapaneseReadings() {
+    let engine = Engine()
+    for (raw, reading) in [
+        ("3.14desu.", "3.14です。"), ("1,234.50en", "1,234.50えん"),
+        ("ko-hi-,ne.", "こーひー、ね。"), ("3,ne.", "3、ね。"), ("3.", "3。"), ("3-", "3ー"),
+        ("a-1", "あー1"), (".1", "。1"), ("1,２", "1、２"), ("２.1", "２。1"),
+    ] {
+        #expect(engine.reading(raw) == reading)
+        var session = Composition(engine: engine)
+        for key in raw { session.handle(.text(String(key))) }
+        #expect(session.handle(.enter) == reading)
+    }
+    for live in [false, true] {
+        var session = Composition(engine: engine, live: live)
+        for key in "3.14desu" { session.handle(.text(String(key))) }
+        session.handle(.space)
+        #expect(session.handle(.enter) == "3.14です")
+    }
+}
+
+@Test func numericDatesRequireAValidISODate() {
+    let engine = Engine()
+    for (raw, date) in [("2026-12-30", "2026年12月30日"), ("2024-02-29", "2024年2月29日"), ("2024/2/29", "2024年2月29日")] {
+        #expect(engine.candidates(raw).map(\.text) == [raw, date])
+        var session = Composition(engine: engine)
+        for key in raw { session.handle(.text(String(key))) }
+        session.handle(.space)
+        #expect(session.choices == [raw, date])
+        #expect(session.handle(.text("2")) == date)
+    }
+    for raw in ["0000-01-01", "2025-02-29", "2024-04-31", "2024-13-01", "2024-2-29", "2024/02-29", "090-1234-5678"] {
+        #expect(engine.candidates(raw).map(\.text) == [raw])
+    }
+}
+
+@Test func numericChoicesKeepOriginalAndExactDigits() {
+    for (raw, additions) in [
+        ("0", ["〇", "０"]),
+        ("-0.50", ["マイナス〇点五〇", "－０．５０"]),
+        ("1234567", ["1,234,567", "百二十三万四千五百六十七", "１２３４５６７"]),
+        ("-1234.50", ["-1,234.50", "マイナス千二百三十四点五〇", "－１２３４．５０"]),
+        ("9007199254740993", ["9,007,199,254,740,993", "九千七兆千九百九十二億五千四百七十四万九百九十三", "９００７１９９２５４７４０９９３"]),
+    ] {
+        var session = Composition(engine: Engine())
+        session.handle(.text(raw))
+        #expect(session.candidates.map(\.text) == [raw])
+        session.handle(.space)
+        #expect(session.choices == [raw] + additions)
+        #expect(session.raw == raw)
+        #expect(session.marked == raw)
+        #expect(session.handle(.text("2")) == additions[0])
+        session.restore(raw)
+        session.handle(.down)
+        session.handle(.function(10))
+        #expect(session.handle(.enter) == raw)
+    }
+}
+
+@Test func numericChoicesSkipCodesAndMalformedQuantities() {
+    for raw in ["00123", "-01.23", "090-1234-5678", "123-4567", "192.168.1.1", "v1.2.3", "3.14desu",
+                "1,234.50", "3.", ".5", "1,2", "2024-02-31", "１２３", String(repeating: "9", count: 80)] {
+        var session = Composition(engine: Engine())
+        session.handle(.text(raw))
+        let ordinary = session.candidates.map(\.text)
+        session.handle(.space)
+        #expect(session.choices == ordinary, "\(raw)")
+    }
+}
+
+@Test func numericChoicesDeduplicateAndSkipSessionLearning() {
+    let raw = "1234"
+    let offered = ["登録語", raw, "1,234", "別候補"].map {
+        Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0)
+    }
+    var session = Composition(engine: Engine())
+    session.sessionLearning = true
+    for _ in 0..<2 {
+        session.handle(.text(raw))
+        session.offer(offered, generation: session.generation)
+        session.handle(.space)
+        #expect(session.choices == ["登録語", "1,234", "千二百三十四", "１２３４", raw, "別候補"])
+        #expect(session.handle(.text("2")) == "1,234")
+    }
+}
+
+@Test func numericInputKeepsLongVowelsAndRevisesTrailingPunctuation() {
+    for live in [false, true] {
+        var session = Composition(engine: Engine(), live: live)
+        for (raw, expected) in [("ka-123", "かー123"), ("ko-hi-123", "こーひー123"), ("ko-hi-", "こーひー"), ("-123", "-123")] {
+            for key in raw { session.handle(.text(String(key))) }
+            #expect(session.marked == expected, "\(raw), live: \(live)")
+            session.handle(.function(6))
+            #expect(session.handle(.enter) == expected)
+        }
+        session.handle(.text("3"))
+        session.handle(.text("."))
+        #expect(session.marked == "3。")
+        session.handle(.text("1"))
+        #expect(session.marked == "3.1")
+        session.handle(.backspace)
+        #expect(session.handle(.enter) == "3。")
+    }
+}

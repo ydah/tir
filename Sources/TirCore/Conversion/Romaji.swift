@@ -68,6 +68,19 @@ struct Romaji: Sendable {
     func step(_ keys: [Character], at i: Int, final: Bool) -> (String, Int) {
         let c = keys[i]
         guard c.isASCII else { return (String(c), 1) }
+        func isDigit(_ index: Int) -> Bool {
+            index < keys.count && keys[index].isASCII && keys[index].isNumber
+        }
+        // Live conversion can reread a suffix without the digit before a separator.
+        if c.isNumber || (i == 0 && c == "-" && isDigit(1)) {
+            var end = i + 1
+            while end < keys.count {
+                if isDigit(end) { end += 1 }
+                else if ".,-".contains(keys[end]), isDigit(end + 1) { end += 2 }
+                else { break }
+            }
+            return (String(keys[i..<end]), end - i)
+        }
         if c == "n" {
             if i + 1 == keys.count { return (final ? "ん" : "n", 1) }
             if keys[i + 1] == "n", i + 2 < keys.count,
