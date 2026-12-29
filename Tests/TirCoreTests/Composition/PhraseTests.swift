@@ -11,16 +11,22 @@ import TirCore
         ("otsukaresamaadesu", "お疲れ様です"),
         ("ohayougozaimasuu", "おはようございます"),
     ] {
+        let engine = Engine()
+        var regular = Composition(engine: engine)
+        regular.handle(.text(raw))
+        let original = regular.candidates.map(\.text)
+        #expect(!original.contains(correction))
         for live in [false, true] {
-            var session = Composition(engine: Engine(), live: live)
+            var session = Composition(engine: engine, live: live)
             for key in raw { session.handle(.text(String(key))) }
-            let original = session.candidates
+            let preview = session.marked
+            let alternate = live && !original.contains(preview) ? preview : nil
             #expect(session.choices.isEmpty)
-            #expect(!original.contains { $0.text == correction })
             #expect(session.handle(.space) == "")
-            #expect(session.candidates.first == original.first)
+            #expect(session.choices.first == original.first)
             #expect(session.choices.dropFirst().first == correction, "\(raw), live: \(live)")
-            #expect(session.candidates.dropFirst(2) == original.dropFirst())
+            #expect(session.choices.dropFirst(2).filter { $0 != alternate } == Array(original.dropFirst()))
+            if let alternate { #expect(session.choices.contains(alternate)) }
             session.handle(.down)
             #expect(session.marked == correction)
             #expect(session.candidates[session.selected].segments.map(\.raw).joined() == raw)
