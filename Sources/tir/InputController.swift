@@ -105,8 +105,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
         let opening = key == .space && state.lazyChoices.isEmpty
         guard let committed = state.handle(key) else { return false }
         if state.lazyChoices.isEmpty || state.raw != raw { notes.removeAll() }
+        if state.raw.isEmpty || !committed.isEmpty { replacing = nil }
         if !committed.isEmpty {
-            replacing = nil
             client.insertText(committed, replacementRange: noRange)
             if allowed {
                 last = state.raw.isEmpty ? (raw, committed, client.selectedRange().location) : nil
@@ -217,6 +217,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
             state.context = ""
             notes.removeAll()
             last = nil
+            replacing = nil
         }
     }
 
