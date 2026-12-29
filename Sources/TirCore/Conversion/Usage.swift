@@ -284,6 +284,21 @@ struct Usage {
             "おういを", "あとを", "かぎょうを", "かとくを", "いしを", "ちを",
             "王位を", "跡を", "家業を", "家督を", "遺志を", "血を",
         ], endings: ["ぐ", "が", "ぎ", "い"])
+        prefer("つぐ", "継ぐ", after: ["ことばを", "言葉を"])
+        let drinks = [
+            "さけ", "にほんしゅ", "びーる", "わいん", "おちゃ", "こうちゃ", "こーひー",
+            "みず", "おゆ", "じゅーす", "みるく", "ぎゅうにゅう",
+            "酒", "日本酒", "ビール", "ワイン", "お茶", "紅茶", "コーヒー",
+            "水", "お湯", "ジュース", "ミルク", "牛乳",
+        ].map { $0 + "を" }
+        prefer("つ", "注", after: drinks, endings: ["ぐ", "が", "げ", "ご"])
+        prefer("つぎ", "注ぎ", after: drinks, atPhraseEnd: true)
+        prefer("つぎ", "注ぎ", after: drinks,
+               before: ["ます", "まし", "ませ", "たい", "ながら", "はじめ", "つづけ", "なお", "おわ"], requireBoth: true)
+        prefer("つい", "注い", after: drinks, before: ["だ", "で", "だら"], requireBoth: true, atPhraseEnd: true)
+        prefer("つい", "注い", after: drinks,
+               before: ["だあと", "だとき", "だよ", "だね", "だり", "でから", "でくださ", "でくれ", "でもら", "でほし", "でいま"],
+               requireBoth: true)
         prefer("つ", "告", after: [
             "こくみんに", "しょくんに", "ぜんいんに", "じゅうみんに",
             "国民に", "諸君に", "全員に", "住民に",
@@ -471,6 +486,17 @@ struct Usage {
 
         prefer("けいほう", "刑法", after: ["かいせい", "改正", "けいじほうの", "刑事法の"],
                before: ["のかいせい", "のじょうぶん", "のじょうこう", "そうろん", "かくろん", "をべんきょう"])
+        let legalStudy = ["のかいせつしょ", "のにゅうもんしょ", "のきょうかしょ", "のじゅぎょう"]
+            + ["を", "に", "で", "が", "は", "の", "と"].map { "のこうぎ" + $0 }
+        let alertTypes = [
+            "つなみ", "きしょう", "おおあめ", "こうずい", "ぼうふう", "おおゆき", "はろう", "たかしお", "かさい", "ぼうはん",
+            "津波", "気象", "大雨", "洪水", "暴風", "大雪", "波浪", "高潮", "火災", "防犯",
+        ]
+        let alertContext = alertTypes + alertTypes.map { $0 + "の" }
+        prefer("けいほう", "警報", after: alertContext, before: legalStudy, requireBoth: true)
+        prefer("けいほう", "警報", after: alertContext, before: ["のこうぎ"], requireBoth: true, atPhraseEnd: true)
+        prefer("けいほう", "刑法", before: legalStudy)
+        prefer("けいほう", "刑法", before: ["のこうぎ"], atPhraseEnd: true)
         prefer("きしゃ", "汽車", after: ["じょうき", "蒸気"],
                before: ["にのっ", "にのる", "にのり", "がけむり", "がせんろ", "がほーむ", "のきてき"])
         prefer("しじ", "支持", before: ["をあつめ", "をうしな", "をひろげ"])
