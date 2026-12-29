@@ -31,7 +31,7 @@ public struct TypingScore: Encodable {
             corrections += 1
             return
         }
-        for number in 1...9 where number <= session.choices.count {
+        for number in (1...Composition.pageSize).prefix(session.lazyChoices.count) {
             var choice = session
             if let committed = choice.handle(.text(String(number))), choice.raw.isEmpty,
                answers.contains(prefix + committed) {

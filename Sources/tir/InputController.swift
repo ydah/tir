@@ -102,9 +102,9 @@ final class InputController: IMKInputController, @unchecked Sendable {
             panel.hide()
             return true
         }
-        let opening = key == .space && state.choices.isEmpty
+        let opening = key == .space && state.lazyChoices.isEmpty
         guard let committed = state.handle(key) else { return false }
-        if state.choices.isEmpty || state.raw != raw { notes.removeAll() }
+        if state.lazyChoices.isEmpty || state.raw != raw { notes.removeAll() }
         if !committed.isEmpty {
             replacing = nil
             client.insertText(committed, replacementRange: noRange)
@@ -118,7 +118,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         if opening, allowed, Self.settings.idleSearch == true,
            (Composition.pageSize..<Composition.searchLimit).contains(state.candidates.count) {
             run(.search(raw: state.raw, context: state.context, bias: engine.englishBias))
-        } else if allowed, state.editCaret == nil, !state.raw.isEmpty, state.choices.isEmpty {
+        } else if allowed, state.editCaret == nil, !state.raw.isEmpty, state.lazyChoices.isEmpty {
             let generation = state.generation, keys = state.raw, context = state.context
             if Self.settings.neural == true, !context.isEmpty {
                 let paths = state.candidates
@@ -182,8 +182,12 @@ final class InputController: IMKInputController, @unchecked Sendable {
             if !response.suggestions.isEmpty {
                 self.notes = response.translations
                 self.state.suggest(response.suggestions, generation: self.state.generation)
-            } else if !self.state.choices.isEmpty {
+            } else if !self.state.lazyChoices.isEmpty {
+                let pages = self.state.pageCount
                 self.state.extend(response.candidates, generation: generation)
+                if self.state.pageCount != pages {
+                    self.panel.show(self.state, client: client, notes: self.notes, original: self.replacing)
+                }
                 return
             } else {
                 self.state.offer(response.candidates, generation: generation)

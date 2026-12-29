@@ -61,11 +61,14 @@ public struct Composition: Sendable {
         return Array(segments.prefix(count))
     }
 
-    public var choices: [String] {
+    public var choices: [String] { Array(lazyChoices) }
+    package var pageCount: Int { (lazyChoices.count + Self.pageSize - 1) / Self.pageSize }
+
+    package var lazyChoices: LazyMapSequence<[Candidate], String> {
         switch phase {
-        case .direct, .typing, .editingKeys: []
-        case .choosing, .suggesting: paths.map(\.text)
-        case .editing(let i): paths.map { $0.segments[i].text }
+        case .direct, .typing, .editingKeys: [].lazy.map(\.text)
+        case .choosing, .suggesting: paths.lazy.map(\.text)
+        case .editing(let i): paths.lazy.map { $0.segments[i].text }
         }
     }
 
@@ -208,7 +211,7 @@ public struct Composition: Sendable {
         case .choosing, .suggesting: break
         default: return
         }
-        var seen = Set(choices)
+        var seen = Set(lazyChoices)
         for candidate in candidates where !candidate.text.isEmpty &&
             candidate.segments.map(\.raw).joined() == raw && seen.insert(candidate.text).inserted {
             paths.append(candidate)
@@ -332,7 +335,7 @@ public struct Composition: Sendable {
                 selected = (selected + (key == .up ? -1 : 1) + paths.count) % paths.count
             }
         case .pageUp, .pageDown:
-            let pages = (paths.count - 1) / Self.pageSize + 1
+            let pages = pageCount
             let page = selected / Self.pageSize
             selected = (page + (key == .pageUp ? -1 : 1) + pages) % pages * Self.pageSize
         case .tab:

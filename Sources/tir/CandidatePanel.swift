@@ -18,14 +18,25 @@ final class CandidatePanel {
     func hide() { window.orderOut(nil) }
 
     func show(_ composition: Composition, client: IMKTextInput, notes: [String: String], original: String?) {
-        let choices = composition.choices
-        guard !choices.isEmpty else { return hide() }
+        guard !composition.lazyChoices.isEmpty else { return hide() }
         var caret = NSRect.zero
         _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &caret)
         if caret == .zero { caret.origin = NSEvent.mouseLocation }
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(caret.origin) }) ?? NSScreen.main
         else { return hide() }
         let frame = screen.visibleFrame
+        let stack = Self.rows(composition, width: frame.width, notes: notes, original: original)
+        window.contentView = stack
+        let size = stack.fittingSize
+        let below = caret.minY - size.height - 3
+        let x = max(frame.minX, min(caret.minX, frame.maxX - size.width))
+        let y = below >= frame.minY ? below : min(frame.maxY - size.height, caret.maxY + 3)
+        window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
+        window.orderFrontRegardless()
+    }
+
+    static func rows(_ composition: Composition, width: CGFloat, notes: [String: String], original: String?) -> NSStackView {
+        let choices = composition.lazyChoices
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -39,7 +50,7 @@ final class CandidatePanel {
             let label = NSTextField(labelWithString: prefix + text + (notes[text].map { "     \($0)" } ?? ""))
             label.font = .systemFont(ofSize: 15)
             label.maximumNumberOfLines = 2
-            label.preferredMaxLayoutWidth = min(640, frame.width - 32)
+            label.preferredMaxLayoutWidth = min(640, width - 32)
             label.lineBreakMode = .byTruncatingTail
             if index == composition.selected {
                 label.drawsBackground = true
@@ -62,12 +73,15 @@ final class CandidatePanel {
             }
             stack.addArrangedSubview(label)
         }
-        window.contentView = stack
-        let size = stack.fittingSize
-        let below = caret.minY - size.height - 3
-        let x = max(frame.minX, min(caret.minX, frame.maxX - size.width))
-        let y = below >= frame.minY ? below : min(frame.maxY - size.height, caret.maxY + 3)
-        window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
-        window.orderFrontRegardless()
+        let pages = composition.pageCount
+        if pages > 1 {
+            let page = start / pageSize + 1
+            let indicator = NSTextField(labelWithString: "\(page) / \(pages)")
+            indicator.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            indicator.textColor = .secondaryLabelColor
+            indicator.setAccessibilityLabel("全\(pages)ページ中\(page)ページ目")
+            stack.addArrangedSubview(indicator)
+        }
+        return stack
     }
 }
