@@ -85,6 +85,10 @@ public struct Engine: Converter {
             && englishWords[segment.raw.lowercased()] == nil
     }
 
+    func isIncompleteMora(_ input: String) -> Bool {
+        romaji.prefixes.contains(input.lowercased())
+    }
+
     func isReadingFallback(_ candidate: Candidate) -> Bool {
         guard dictionary == nil, candidate.segments.count == 1, let segment = candidate.segments.first
         else { return false }

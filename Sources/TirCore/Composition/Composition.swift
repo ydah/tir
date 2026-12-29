@@ -24,7 +24,7 @@ public struct Composition: Sendable {
         didSet { previewSearch = nil }
     }
     private var previewSearch: (input: String, originalContext: String, prefix: [Segment])?
-    private var deferred: [Candidate]?
+    private var deferred: (candidates: [Candidate], changedBoundaries: Bool)?
     private var stableCount = 0
     private var preview = Preview.whole
     private var lookups: Mozc.Lookups? = Mozc.Lookups()
@@ -68,12 +68,16 @@ public struct Composition: Sendable {
         for i in parts.indices.dropFirst(stableCount).reversed() {
             let part = parts[i]
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
-            let fragment = Engine.isPreviewFragment(part)
-            if !fragment && editableWords == 0 {
+            if Engine.isPreviewFragment(part) {
+                let unfinished = i + 1 == parts.endIndex && deferred?.changedBoundaries != true
+                    && part.raw == part.text && engine.isIncompleteMora(part.raw)
+                if boundary == parts.endIndex && !unfinished { editableWords -= 1 }
+            } else if editableWords == 0 {
                 let end = stableBoundary(in: parts, after: i, before: boundary)
                 return Array(parts.prefix(end))
+            } else {
+                editableWords -= 1
             }
-            if !fragment || boundary == parts.endIndex { editableWords -= 1 }
             boundary = i
         }
         return Array(parts.prefix(stableCount))
@@ -244,13 +248,17 @@ public struct Composition: Sendable {
             $0.segments.map(\.raw).joined() == raw && !$0.text.isEmpty
         }
         guard !valid.isEmpty else { return }
-        if !live || !rerankingPreview { deferred = valid }
+        if !live || !rerankingPreview { deferred = (valid, deferred?.changedBoundaries ?? false) }
         if live {
             let fixed = stable
             let preview = valid.filter { $0.segments.starts(with: fixed) }
             guard !preview.isEmpty else { return }
+            let ranked = prioritize(preview, for: raw)
+            if !rerankingPreview, !ranked[0].segments.elementsEqual(segments, by: { $0.raw == $1.raw }) {
+                deferred?.changedBoundaries = true
+            }
             stableCount = fixed.count
-            paths = prioritize(preview, for: raw)
+            paths = ranked
         }
     }
 
@@ -331,8 +339,7 @@ public struct Composition: Sendable {
     public mutating func handle(_ key: Key) -> String? {
         if key == .pageUp || key == .pageDown, phase == .typing || phase == .direct { return nil }
         generation &+= 1
-        let pending = deferred
-        deferred = nil
+        defer { deferred = nil }
         if case .editingKeys(let offset) = phase {
             switch key {
             case .enter, .direct, .japanese:
@@ -404,8 +411,8 @@ public struct Composition: Sendable {
                 return commit() + " "
             }
             if phase == .typing {
-                if let pending {
-                    paths = prioritize(pending, for: raw)
+                if let deferred {
+                    paths = prioritize(deferred.candidates, for: raw)
                 } else if preview != .whole, let first = paths.first {
                     paths = ranked(raw)
                     if !paths.contains(where: { $0.text == first.text }) {
