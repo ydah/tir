@@ -38,7 +38,11 @@ public struct Engine: Converter {
 
     public func reading(_ input: String, final: Bool = true) -> String {
         let original = Array(input)
-        let keys = normalized(original)
+        return reading(original, keys: normalized(original), final: final)
+    }
+
+    private func reading(_ original: [Character], keys: [Character], final: Bool = true,
+                         onSeparatedGlide: (Int) -> Void = { _ in }) -> String {
         var result = ""
         var i = 0
         while i < keys.count {
@@ -48,6 +52,7 @@ public struct Engine: Converter {
             if kana == "ん", count == 1, keys[i - 1] == "n", i + 2 < keys.count,
                keys[i] == "n", keys[i + 1] == "y", "auo".contains(keys[i + 2]),
                !keepsContractedGlide(after: result, in: keys, at: i) {
+                onSeparatedGlide(i)
                 i += 1
             }
         }
@@ -91,13 +96,13 @@ public struct Engine: Converter {
         let glide = romaji.step(keys, at: start, final: true).0
         if ["こんにゃ", "しんにゅ", "しんにょ"].contains(String(prefix.suffix(2)) + glide) { return true }
 
-        func wordEnd(_ stem: String, from offset: Int) -> Int {
+        func longestWord(_ stem: String, from offset: Int) -> (end: Int, cost: Int) {
             var reading = stem
             let first = stem.isEmpty ? "に" : stem
             let userLimit = first.decomposedStringWithCanonicalMapping.unicodeScalars.first.map {
                 userScanLengths[$0, default: 0]
             } ?? 0
-            var end = 0
+            var match = (end: 0, cost: Int.max)
             var i = offset
             var lookup = dictionary
             while i < keys.count, i - start < 64, lookup != nil || reading.count < userLimit {
@@ -105,24 +110,28 @@ public struct Engine: Converter {
                 guard !part.utf8.allSatisfy({ $0 < 128 }) else { break }
                 reading += part
                 i += count
-                if user[reading] != nil { return keys.count + 1 }
+                if user[reading] != nil { return (keys.count + 1, Int.min) }
                 if let matches = lookup?.words(reading) {
-                    if !matches.words.isEmpty { end = i }
+                    if let best = matches.words.min(by: { $0.cost < $1.cost }) { match = (i, best.cost) }
                     if !matches.hasLonger { lookup = nil }
                 }
             }
-            return end
+            return match
         }
 
         var contracted = 0
-        var separated = 0
+        var separated = (end: 0, cost: Int.max)
         for index in prefix.indices.dropLast() {
             let stem = String(prefix[index...])
-            contracted = max(contracted, wordEnd(stem, from: start))
-            separated = max(separated, wordEnd(stem, from: start + 1))
+            contracted = max(contracted, longestWord(stem, from: start).end)
+            let match = longestWord(stem, from: start + 1)
+            if match.end > separated.end || (match.end == separated.end && match.cost < separated.cost) {
+                separated = match
+            }
         }
-        if contracted > 0, contracted >= separated { return true }
-        return wordEnd("", from: start) > separated
+        if contracted > 0, contracted >= separated.end { return true }
+        let standalone = longestWord("", from: start)
+        return standalone.end > separated.end && standalone.cost <= separated.cost
     }
 
     private func japaneseReading(_ input: ArraySlice<Character>) -> String? {
@@ -567,7 +576,8 @@ public struct Engine: Converter {
         }
         let topics = dictionary == nil ? [] : Self.previousSentenceTopics(in: context)
         let usageContext = String(context.suffix(12))
-        let kana = reading(input)
+        var separatedGlides: Set<Int> = []
+        let kana = reading(raw, keys: keys) { separatedGlides.insert($0) }
         let date = identifier == nil ? Self.spokenDate(kana) : nil
         let prefersYesterday = dictionary != nil && !topics.contains("機能") && Self.hasPastNarrative(kana)
         func words(_ reading: String, in lexicon: Mozc) -> (words: [Word], hasLonger: Bool) {
@@ -687,6 +697,7 @@ public struct Engine: Converter {
                 if length == 3, keys[j] == "n", keys[j + 1] == "y",
                    let glide = Self.nasalGlides[part] {
                     let alreadyNasal = j == previous + 1 && keys[previous] == "n" && kana.hasSuffix("ん")
+                    let variantPenalty = alreadyNasal && separatedGlides.contains(j) ? 0 : 2700
                     var variant = kana + (alreadyNasal ? "" : "ん") + glide
                     var variantEnd = end
                     var variantLookup = lookup
@@ -698,7 +709,7 @@ public struct Engine: Converter {
                         if !hasUserOverride, let lexicon = variantLookup {
                             let matches = words(variant, in: lexicon)
                             for word in matches.words {
-                                addAlternative(variantEnd, word, costAdjustment: 2700)
+                                addAlternative(variantEnd, word, costAdjustment: variantPenalty)
                             }
                             if !matches.hasLonger { variantLookup = nil }
                         } else {

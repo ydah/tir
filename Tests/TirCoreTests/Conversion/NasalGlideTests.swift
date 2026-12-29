@@ -50,6 +50,8 @@ import TirCore
         "こんにゃく\t0\t0\t100\tこんにゃく", "にゃんこ\t0\t0\t100\tにゃんこ",
         "しんにょう\t0\t0\t2548\tしんにょう", "しんよう\t0\t0\t0\t信用", "こんやく\t0\t0\t0\t婚約",
         "きにゅう\t0\t0\t100\t記入", "きんゆう\t0\t0\t0\t金融", "きんゆうきかん\t0\t0\t100\t金融機関", "は\t0\t0\t100\tは",
+        "きん\t0\t0\t100\t金", "にゅうがく\t0\t0\t300\t入学", "がく\t0\t0\t200\t学",
+        "にゅうし\t0\t0\t200\t入試",
         "ひょうじゅんにゅうりょく\t0\t0\t100\t標準入力",
         "にほん\t0\t0\t100\t日本", "にゅうこく\t0\t0\t100\t入国",
         "きんにゅうじがわ\t0\t0\t100\t金熊寺川",
@@ -66,7 +68,7 @@ import TirCore
         ("bunya", "分野"), ("bunnya", "分野"), ("konnyaku", "こんにゃく"),
         ("nyanko", "にゃんこ"), ("shinnyou", "しんにょう"), ("kinyuu", "記入"), ("kinnyuu", "金融"),
         ("hyoujunnyuuryoku", "標準入力"), ("nihonnyuukoku", "日本入国"),
-        ("kinnyuukikan", "金融機関"), ("kinnyuujigawa", "金熊寺川"),
+        ("kinnyuugaku", "金融学"), ("kinnyuukikan", "金融機関"), ("kinnyuujigawa", "金熊寺川"),
     ] {
         let candidates = engine.candidates(keys)
         #expect(candidates.first?.text == text, Comment(rawValue: keys))
@@ -76,6 +78,8 @@ import TirCore
     #expect(engine.candidates("kinyuu").contains { $0.text == "金融" })
     #expect(engine.candidates("shinnyou", limit: 2).map(\.text) == ["しんにょう", "信用"])
     #expect(engine.reading("kinnyuukikan") == "きんゆうきかん")
+    #expect(engine.reading("kinnyuugaku") == "きんゆうがく")
+    #expect(engine.reading("kinnyuushisutemu") == "きんゆうしすてむ")
     #expect(engine.reading("nihonnyuukoku") == "にほんにゅうこく")
     #expect(engine.reading("hyoujunnyuuryoku") == "ひょうじゅんにゅうりょく")
     #expect(engine.reading("kinnyuujigawani") == "きんにゅうじがわに")
