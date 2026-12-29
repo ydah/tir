@@ -8,6 +8,9 @@ enum Action: Equatable {
         "space": .input(.space), "return": .input(.enter), "escape": .input(.escape),
         "delete": .input(.backspace), "left": .input(.left), "right": .input(.right),
         "shift+left": .input(.shrink), "shift+right": .input(.expand),
+        "ctrl+b": .input(.backward), "ctrl+f": .input(.forward),
+        "ctrl+a": .input(.start), "ctrl+e": .input(.end),
+        "ctrl+d": .input(.forwardDelete), "forwarddelete": .input(.forwardDelete),
         "up": .input(.up), "down": .input(.down), "tab": .input(.tab),
         "pageup": .input(.pageUp), "pagedown": .input(.pageDown),
         "kana": .input(.japanese), "eisu": .input(.direct),
@@ -22,7 +25,7 @@ enum Action: Equatable {
         let names: [UInt16: String] = [
             49: "space", 36: "return", 76: "return", 53: "escape", 51: "delete", 48: "tab",
             123: "left", 124: "right", 125: "down", 126: "up", 102: "eisu", 104: "kana",
-            116: "pageup", 121: "pagedown",
+            116: "pageup", 121: "pagedown", 117: "forwarddelete",
             97: "f6", 98: "f7", 100: "f8", 101: "f9", 109: "f10",
         ]
         let name = names[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() ?? ""

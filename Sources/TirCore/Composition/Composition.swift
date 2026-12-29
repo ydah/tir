@@ -3,6 +3,7 @@ import Foundation
 public enum Key: Equatable, Sendable {
     case text(String), space, enter, escape, backspace, left, right, shrink, expand
     case up, down, pageUp, pageDown, function(Int), tab, japanese, direct
+    case backward, forward, start, end, forwardDelete
 }
 
 public struct Composition: Sendable {
@@ -10,7 +11,7 @@ public struct Composition: Sendable {
     public static let searchLimit = 8 * pageSize
 
     private enum Phase: Equatable {
-        case direct, typing, choosing(calendarCount: Int), suggesting, editing(Int)
+        case direct, typing, editingKeys(Int), choosing(calendarCount: Int), suggesting, editing(Int)
     }
 
     private let engine: Engine
@@ -56,7 +57,7 @@ public struct Composition: Sendable {
 
     public var choices: [String] {
         switch phase {
-        case .direct, .typing: []
+        case .direct, .typing, .editingKeys: []
         case .choosing, .suggesting: paths.map(\.text)
         case .editing(let i): paths.map { $0.segments[i].text }
         }
@@ -64,7 +65,7 @@ public struct Composition: Sendable {
 
     public var highlight: NSRange? {
         switch phase {
-        case .direct, .typing: return nil
+        case .direct, .typing, .editingKeys: return nil
         case .choosing, .suggesting: return NSRange(location: 0, length: marked.utf16.count)
         case .editing(let i):
             let start = segments.prefix(i).reduce(0) { $0 + $1.text.utf16.count }
@@ -72,7 +73,15 @@ public struct Composition: Sendable {
         }
     }
 
-    public var marked: String { display(final: false) }
+    public var editCaret: Int? {
+        guard case .editingKeys(let offset) = phase else { return nil }
+        return raw.prefix(offset).utf16.count
+    }
+
+    public var marked: String {
+        if case .editingKeys = phase { return raw }
+        return display(final: false)
+    }
     public var candidates: [Candidate] { paths }
 
     private func display(final: Bool) -> String {
@@ -171,7 +180,7 @@ public struct Composition: Sendable {
     }
 
     public mutating func suggest(_ texts: [String], generation: Int) {
-        guard generation == self.generation, !raw.isEmpty else { return }
+        guard generation == self.generation, !raw.isEmpty, editCaret == nil else { return }
         let alternatives = texts.filter { !$0.isEmpty }
         guard !alternatives.isEmpty else { return }
         deferred = nil
@@ -222,6 +231,19 @@ public struct Composition: Sendable {
         generation &+= 1
         let pending = deferred
         deferred = nil
+        if case .editingKeys(let offset) = phase {
+            switch key {
+            case .enter, .direct, .japanese:
+                phase = .typing
+                paths = ranked(raw)
+            case .space, .up, .down:
+                paths = ranked(raw)
+                choose()
+                return ""
+            case .escape, .function: break
+            default: return editKeys(key, at: offset)
+            }
+        }
         if key == .direct || key == .japanese {
             let result = display(final: true)
             if !result.isEmpty { beforeCorrection = nil }
@@ -253,6 +275,12 @@ public struct Composition: Sendable {
         }
         guard !raw.isEmpty else { return nil }
         switch key {
+        case .backward, .start:
+            guard phase == .typing else { return nil }
+            paths = []
+            stableCount = 0
+            phase = .editingKeys(key == .start ? 0 : raw.count - 1)
+        case .forward, .end, .forwardDelete: return nil
         case .enter: return commit()
         case .escape, .backspace:
             if phase != .typing {
@@ -311,6 +339,29 @@ public struct Composition: Sendable {
             selected = 0
         case .text, .direct, .japanese: return nil
         }
+        return ""
+    }
+
+    private mutating func editKeys(_ key: Key, at offset: Int) -> String? {
+        var cursor = offset
+        switch key {
+        case .left, .backward: cursor = max(0, offset - 1)
+        case .right, .forward: cursor = min(raw.count, offset + 1)
+        case .start: cursor = 0
+        case .end: cursor = raw.count
+        case .text(let text):
+            guard !text.isEmpty else { return nil }
+            let prefix = String(raw.prefix(offset)) + text
+            raw = prefix + raw.dropFirst(offset)
+            cursor = prefix.count
+        case .backspace, .forwardDelete:
+            if key == .backspace { cursor -= 1 }
+            guard (0..<raw.count).contains(cursor) else { return "" }
+            raw.remove(at: raw.index(raw.startIndex, offsetBy: cursor))
+        default: return nil
+        }
+        if raw.isEmpty { reset() }
+        else { phase = .editingKeys(cursor) }
         return ""
     }
 

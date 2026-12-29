@@ -71,7 +71,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
                 guard canReplace(client), let last, !last.raw.isEmpty else { return false }
                 return reopen(client, original: last.text, end: last.end, raw: last.raw)
             case .translate:
-                guard allowed, !state.marked.isEmpty else { return false }
+                guard allowed, state.editCaret == nil, !state.marked.isEmpty else { return false }
                 run(.translate(state.marked))
             case .proofread:
                 guard canReplace(client), let (text, end) = preceding(client, count: 512) else { return false }
@@ -118,7 +118,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         if opening, allowed, Self.settings.idleSearch == true,
            (Composition.pageSize..<Composition.searchLimit).contains(state.candidates.count) {
             run(.search(raw: state.raw, context: state.context, bias: engine.englishBias))
-        } else if allowed, !state.raw.isEmpty, state.choices.isEmpty {
+        } else if allowed, state.editCaret == nil, !state.raw.isEmpty, state.choices.isEmpty {
             let generation = state.generation, keys = state.raw, context = state.context
             if Self.settings.neural == true, !context.isEmpty {
                 let paths = state.candidates
@@ -142,7 +142,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         if let highlight = state.highlight {
             text.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: highlight)
         }
-        client.setMarkedText(text, selectionRange: NSRange(location: text.length, length: 0),
+        client.setMarkedText(text, selectionRange: NSRange(location: state.editCaret ?? text.length, length: 0),
                              replacementRange: range ?? noRange)
         panel.show(state, client: client, notes: notes, original: replacing)
     }

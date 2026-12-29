@@ -1,0 +1,136 @@
+import Testing
+import TirCore
+
+@Test func correctEarlierKeysWithoutRetypingTheSuffix() {
+    for live in [false, true] {
+        var session = Composition(engine: Engine(), live: live)
+        for key in "kzouhagithubnipushshita" { session.handle(.text(String(key))) }
+        #expect(session.handle(.start) == "")
+        #expect(session.marked == "kzouhagithubnipushshita")
+        #expect(session.editCaret == 0)
+        #expect(session.highlight == nil)
+        #expect(session.choices.isEmpty)
+        session.handle(.forward)
+        session.handle(.forwardDelete)
+        #expect(session.handle(.text("y")) == "")
+        #expect(session.marked == "kyouhagithubnipushshita")
+        #expect(session.editCaret == 2)
+        #expect(session.handle(.space) == "")
+        #expect(session.editCaret == nil)
+        #expect(session.handle(.enter) == "今日はGitHubにpushした")
+    }
+}
+
+@Test func keyEditingMovesByCharacterAndReportsUTF16Positions() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("a🙂i"))
+    session.handle(.backward)
+    #expect(session.editCaret == 3)
+    session.handle(.left)
+    #expect(session.editCaret == 1)
+    session.handle(.text("23"))
+    #expect(session.marked == "a23🙂i")
+    #expect(session.editCaret == 3)
+    session.handle(.right)
+    #expect(session.editCaret == 5)
+    session.handle(.backspace)
+    #expect(session.marked == "a23i")
+    session.handle(.end)
+    session.handle(.forward)
+    session.handle(.forwardDelete)
+    #expect(session.editCaret == 4)
+    session.handle(.start)
+    session.handle(.backward)
+    session.handle(.backspace)
+    #expect(session.editCaret == 0)
+    #expect(session.marked == "a23i")
+}
+
+@Test func escapingKeyEditingKeepsCorrectionsAndResumesTyping() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("kou"))
+    session.handle(.backward)
+    session.handle(.backward)
+    session.handle(.text("y"))
+    #expect(session.handle(.escape) == "")
+    #expect(session.marked == "きょう")
+    #expect(session.editCaret == nil)
+    session.handle(.text("ha"))
+    #expect(session.marked == "きょうは")
+    session.handle(.escape)
+    #expect(session.marked.isEmpty)
+    session.handle(.text("a"))
+    session.handle(.start)
+    session.handle(.forwardDelete)
+    #expect(session.raw.isEmpty)
+    #expect(session.editCaret == nil)
+    #expect(session.handle(.left) == nil)
+}
+
+@Test func committedEditsUseTheNormalReadingOrFunctionKey() {
+    for live in [true, false] {
+        for key in [Key.enter, .direct, .japanese] {
+            var session = Composition(engine: Engine(), live: live)
+            session.handle(.text("you"))
+            session.handle(.start)
+            session.handle(.text("k"))
+            #expect(session.handle(key) == (live ? "今日" : "きょう"))
+            #expect(session.isDirect == (key == .direct))
+            #expect(session.editCaret == nil)
+        }
+    }
+    for (n, expected) in [(6, "かん"), (7, "カン"), (8, "ｶﾝ"), (9, "ｋａｎ"), (10, "kan")] {
+        var session = Composition(engine: Engine())
+        session.handle(.text("kn"))
+        session.handle(.backward)
+        session.handle(.text("a"))
+        session.handle(.function(n))
+        #expect(session.editCaret == nil)
+        #expect(session.handle(.enter) == expected)
+    }
+}
+
+@Test func keyEditingIgnoresPendingAndIncomingCandidates() {
+    var session = Composition(engine: Engine())
+    session.handle(.text("kyou"))
+    let old = session.generation
+    let other = Candidate(segments: [Segment(raw: "kyou", text: "京")], cost: 0)
+    session.offer([other], generation: old)
+    session.handle(.backward)
+    session.suggest(["today"], generation: old)
+    session.offer([other], generation: session.generation)
+    session.suggest(["today"], generation: session.generation)
+    #expect(session.marked == "kyou")
+    #expect(session.editCaret == 3)
+    session.handle(.space)
+    #expect(session.marked == "今日")
+}
+
+@Test func keyEditingDoesNotCommitLivePrefixes() {
+    var session = Composition(engine: Engine(), live: true)
+    let prefix = String(repeating: "x", count: 61)
+    session.handle(.text(prefix + "ab"))
+    let parts = [Segment(raw: prefix, text: "安定"), Segment(raw: "a", text: "あ"), Segment(raw: "b", text: "b")]
+    session.offer([Candidate(segments: parts, cost: 0)], generation: session.generation)
+    #expect(session.marked == "安定あb")
+    session.handle(.start)
+    #expect(session.handle(.text("k")) == "")
+    #expect(session.handle(.escape) == "")
+    #expect(session.raw == "k" + prefix + "ab")
+    #expect(!session.marked.contains("安定"))
+}
+
+@Test func keyEditingShortcutsPassThroughOutsidePreedit() {
+    var session = Composition(engine: Engine())
+    let shortcuts: [Key] = [.backward, .forward, .start, .end, .forwardDelete]
+    for key in shortcuts { #expect(session.handle(key) == nil) }
+    session.handle(.direct)
+    for key in shortcuts { #expect(session.handle(key) == nil) }
+    session.handle(.japanese)
+    session.handle(.text("kyouha"))
+    for key in [Key.forward, .end, .forwardDelete] { #expect(session.handle(key) == nil) }
+    session.handle(.right)
+    #expect(session.highlight != nil)
+    for key in shortcuts { #expect(session.handle(key) == nil) }
+    #expect(session.handle(.enter) == "今日は")
+}
