@@ -98,6 +98,32 @@ import TirCore
     #expect(committed + (session.handle(.enter) ?? "") == String(repeating: "コーヒー", count: 20))
 }
 
+@Test func livePreviewKeepsTheParticleAfterEnglishEditable() throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try """
+    で\t0\t0\t100\tで
+    で\t0\t1\t150\t出
+    た\t1\t0\t100\tた
+    ちあ\t1\t0\t100\tチア
+    たちあげ\t0\t0\t100\t立ち上げ
+    たちあげる\t0\t0\t100\t立ち上げる
+    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "2\n0\n500\n1000\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+
+    let input = "dockercomposedetachiageru"
+    let expected = "Docker Composeで立ち上げる"
+    #expect(engine.candidates(input).first?.text == expected)
+    var session = Composition(engine: engine, live: true)
+    for key in input { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.marked == expected)
+    #expect(session.handle(.enter) == expected)
+}
+
 @Test func automaticCommitKeepsAProvisionalPrefixEditable() throws {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
