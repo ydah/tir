@@ -74,7 +74,6 @@ struct Romaji: Sendable {
             guard index < keys.count, let byte = keys[index].asciiValue else { return false }
             return (48...57).contains(byte)
         }
-        // Live conversion can reread a suffix without the digit before a separator.
         if (48...57).contains(byte) || (i == 0 && byte == UInt8(ascii: "-") && isDigit(1)) {
             var end = i + 1
             while end < keys.count {

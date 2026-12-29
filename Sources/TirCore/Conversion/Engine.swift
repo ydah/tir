@@ -92,6 +92,11 @@ public struct Engine: Converter {
         return segment.text == kana && user[kana]?.contains(kana) != true
     }
 
+    static func isPreviewEnglishWord(_ input: Substring) -> Bool {
+        let keys = input.lowercased()
+        return englishWords[keys] != nil || englishPrefixes.contains(keys)
+    }
+
     private struct Edge {
         let end: Int
         var word: Word
@@ -173,7 +178,14 @@ public struct Engine: Converter {
         return kana.dropFirst(particle.count)
     }
 
-    private func path(in raw: [Character], keys: [Character], firstSlash: Int?) -> Range<Int>? {
+    func previewFile(in input: String) -> Range<Int>? {
+        guard input.utf8.contains(UInt8(ascii: ".")) else { return nil }
+        let raw = Array(input)
+        guard raw.count <= Self.conversionLimit else { return nil }
+        return path(in: raw, keys: normalized(input, characters: raw), firstSlash: raw.firstIndex(of: "/"), preview: true)
+    }
+
+    private func path(in raw: [Character], keys: [Character], firstSlash: Int?, preview: Bool = false) -> Range<Int>? {
         let componentStart = (raw.lastIndex(of: "/") ?? -1) + 1
         let directories = [
             "app", "bin", "build", "cache", "config", "desktop", "docs", "documents", "downloads", "etc", "home", "lib",
@@ -221,9 +233,14 @@ public struct Engine: Converter {
                               "toml", "yaml", "json", "html", "jpeg", "lock", "txt", "yml", "css", "csv", "tsv",
                               "pdf", "png", "jpg", "cpp", "tsx", "jsx", "log", "env", "sql", "xml", "md", "rb",
                               "py", "js", "ts", "rs", "go", "sh"]
-            if let ext = extensions.first(where: { raw[(dot + 1)...].starts(with: $0) }) {
+            let suffix = raw[(dot + 1)...]
+            if let ext = extensions.first(where: { suffix.starts(with: $0) }) {
                 let end = dot + 1 + ext.count
-                if end == raw.count || hasPathSuffix(after: end) { return pathRange(endingAt: end) }
+                if end == raw.count || hasPathSuffix(after: end) || (preview && raw[end...].allSatisfy(isPathCharacter)) {
+                    return pathRange(endingAt: end)
+                }
+            } else if preview, !suffix.isEmpty, extensions.contains(where: { $0.starts(with: suffix) }) {
+                return pathRange(endingAt: raw.count)
             }
         }
         if firstSlash != nil, !raw[componentStart...].contains("."),
@@ -621,6 +638,7 @@ public struct Engine: Converter {
         var nasalContinuations: [Int: Bool] = [:]
         func hasNasalContinuation(at start: Int, in keys: [Character], dictionary: Mozc) -> Bool {
             if let result = nasalContinuations[start] { return result }
+            let minimumSteps = 4
             var reading = ""
             var end = start
             var steps = 0
@@ -630,8 +648,7 @@ public struct Engine: Converter {
                 reading += part
                 end += length
                 steps += 1
-                // A short kana fragment can otherwise compete with a regular n-row syllable.
-                if steps < 4 { continue }
+                if steps < minimumSteps { continue }
                 let matches = words(reading, in: dictionary)
                 if !matches.words.isEmpty {
                     nasalContinuations[start] = true
@@ -1204,6 +1221,10 @@ public struct Engine: Converter {
 
     private static let englishWords = Dictionary(uniqueKeysWithValues: english.enumerated().map {
         ($0.element.lowercased(), Word(text: $0.element, cost: 1000 + $0.offset * 5))
+    })
+
+    private static let englishPrefixes = Set(englishWords.keys.flatMap { word in
+        word.indices.dropFirst().map { String(word[..<$0]) }
     })
 
     private static let englishScanLengths: [UInt16: Int] = {

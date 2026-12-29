@@ -3,7 +3,6 @@ import Foundation
 extension Composition {
     package mutating func replayKey(_ key: Character) -> String? {
         let committed = handle(.text(String(key)))
-        // InputController uses the latest automatic commit as context for the remaining keys.
         if let committed, !committed.isEmpty { context = String(committed.suffix(48)) }
         return committed
     }

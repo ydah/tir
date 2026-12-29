@@ -54,21 +54,43 @@ public struct Composition: Sendable {
     private var stable: [Segment] {
         guard live else { return [] }
         let parts = segments
-        var remaining = 2
-        var boundary = parts.count
+        var editableWords = 2
+        var boundary = parts.endIndex
         for i in parts.indices.dropFirst(stableCount).reversed() {
             let part = parts[i]
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
-            // Incomplete keystrokes belong to the following word, or one unfinished word at the end.
-            if Engine.isPreviewFragment(part) {
-                if boundary == parts.count { remaining -= 1 }
-            } else {
-                if remaining == 0 { return Array(parts.prefix(boundary)) }
-                remaining -= 1
+            let fragment = Engine.isPreviewFragment(part)
+            if !fragment && editableWords == 0 {
+                let end = stableBoundary(in: parts, after: i, before: boundary)
+                return Array(parts.prefix(end))
             }
+            if !fragment || boundary == parts.endIndex { editableWords -= 1 }
             boundary = i
         }
         return Array(parts.prefix(stableCount))
+    }
+
+    private func stableBoundary(in parts: [Segment], after word: Int, before boundary: Int) -> Int {
+        if let file = engine.previewFile(in: raw) {
+            var start = 0
+            for i in parts.indices.prefix(boundary) {
+                let end = start + parts[i].raw.count
+                if i >= stableCount, file.overlaps(start..<end),
+                   start..<end != file || parts[i].raw != parts[i].text { return i }
+                start = end
+            }
+        }
+        let first = parts[stableCount]
+        if first.text.count == 1, first.raw.first?.isASCII == true {
+            let offset = parts.prefix(stableCount).reduce(0) { $0 + $1.raw.count }
+            if Engine.isPreviewEnglishWord(raw.dropFirst(offset)), first.text == engine.reading(first.raw) {
+                return stableCount
+            }
+        }
+        if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
+            return word + 1
+        }
+        return boundary
     }
 
     public var choices: [String] { Array(lazyChoices) }
