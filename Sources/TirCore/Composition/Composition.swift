@@ -26,7 +26,10 @@ public struct Composition: Sendable {
     private var previewSearch: (input: String, originalContext: String, prefix: [Segment])?
     private var deferred: (candidates: [Candidate], changedBoundaries: Bool)?
     private var stableCount = 0
-    private var preview = Preview.whole
+    private var preview = Preview.whole {
+        didSet { if preview == .whole { offeredPrefix = false } }
+    }
+    private var offeredPrefix = false
     private var lookups: Mozc.Lookups? = Mozc.Lookups()
     public var context = ""
     public var preferences: Replay.Preferences = [:]
@@ -332,17 +335,13 @@ public struct Composition: Sendable {
         }
     }
 
-    private mutating func canCommitPrefix(_ fixed: [Segment], offset: Int, suffix: String) -> Bool {
-        if raw.count >= Engine.conversionLimit { return true }
-        if preview == .whole, let deferred, deferred.changedBoundaries,
-           let offered = deferred.candidates.first?.segments {
-            let previous = offered.map(\.raw).joined()
-            let original = engine.candidates(previous, context: context, limit: 1, lookups: &lookups).first
-            if original?.segments.elementsEqual(offered, by: { $0.raw == $1.raw }) != true { return true }
-        }
+    private mutating func canCommitPrefix(
+        _ fixed: [Segment], offset: Int, suffix: String, offeredBoundary: Bool, whole: [Candidate]?
+    ) -> Bool {
+        if raw.count >= Engine.conversionLimit || (preview == .whole && offeredBoundary) { return true }
         guard preview != .disputedPrefix else { return false }
         if let last = engine.reading(suffix, final: false).last, last.isASCII && last.isLetter { return false }
-        let whole = ranked(raw)
+        let whole = whole ?? ranked(raw)
         var best = whole[0]
         if engine.isReadingFallback(best), preferences[raw]?[best.text] == nil,
            !corrections.contains(where: { $0.raw == raw && $0.text == best.text }),
@@ -367,12 +366,48 @@ public struct Composition: Sendable {
         let suffix = String(raw.dropFirst(offset))
         selected = 0
         phase = .typing
-        if fixed.isEmpty || suffix.isEmpty {
+        guard !fixed.isEmpty, !suffix.isEmpty else {
             stableCount = 0
             preview = .whole
             if raw.isEmpty { paths = [] }
             else { refreshPreview(raw) }
-        } else if autoCommit && raw.count >= 64 && canCommitPrefix(fixed, offset: offset, suffix: suffix) {
+            return ""
+        }
+
+        let length = raw.count
+        let shouldAutoCommit = autoCommit && length >= 64
+        let canRestoreWhole = length < Engine.conversionLimit
+            && (engine.hasUserEntries || !preferences.isEmpty || !corrections.isEmpty)
+        var offeredBoundary = false
+        if length < Engine.conversionLimit, canRestoreWhole || (shouldAutoCommit && preview == .whole),
+           let deferred, deferred.changedBoundaries, let offered = deferred.candidates.first?.segments {
+            let previous = offered.map(\.raw).joined()
+            let original = engine.candidates(previous, context: context, limit: 1, lookups: &lookups).first
+            offeredBoundary = original?.segments.elementsEqual(offered, by: { $0.raw == $1.raw }) != true
+        }
+        offeredPrefix = offeredPrefix || (canRestoreWhole && offeredBoundary)
+        var whole: [Candidate]?
+        if canRestoreWhole, !offeredPrefix {
+            let registered = engine.registeredWords(for: raw)
+            let preference = preferences[raw]
+            let correction = corrections.last(where: { $0.raw == raw })?.text
+            if !registered.isEmpty || correction != nil || preference?.values.contains(where: { $0 > 0 }) == true {
+                let candidates = ranked(raw)
+                whole = candidates
+                let best = candidates[0]
+                let text = best.text
+                let learned = (text != raw || !text.allSatisfy(\.isASCII))
+                    && (text == correction || (preference?[text] ?? 0) > 0)
+                if learned || (best.segments.count == 1 && registered.contains(text)) {
+                    stableCount = 0
+                    preview = .whole
+                    paths = candidates
+                    return ""
+                }
+            }
+        }
+        if shouldAutoCommit,
+           canCommitPrefix(fixed, offset: offset, suffix: suffix, offeredBoundary: offeredBoundary, whole: whole) {
             beforeCorrection = nil
             stableCount = 0
             preview = .whole

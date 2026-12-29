@@ -89,6 +89,16 @@ public struct Engine: Converter {
         romaji.prefixes.contains(input.lowercased())
     }
 
+    var hasUserEntries: Bool { !user.isEmpty }
+
+    func registeredWords(for input: String) -> [String] {
+        guard hasUserEntries else { return [] }
+        let keys = normalized(input, characters: Array(input))
+        let literal = String(keys)
+        let kana = reading(keys, keys: keys)
+        return literal == kana ? user[literal, default: []] : user[literal, default: []] + user[kana, default: []]
+    }
+
     func isReadingFallback(_ candidate: Candidate) -> Bool {
         guard dictionary == nil, candidate.segments.count == 1, let segment = candidate.segments.first
         else { return false }
