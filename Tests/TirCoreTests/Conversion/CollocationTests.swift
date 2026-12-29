@@ -82,3 +82,57 @@ import TirCore
     #expect(customized.candidates("けいほうのかいせつしょ").first?.text == "警報の解説書")
     #expect(customized.candidates("ochawotsugu").first?.text == "お茶を継ぐ")
 }
+
+@Test func risingWakingAndCoolingCollocationsUseLocalContext() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    つき	0	0	300	付き
+    つき	0	0	500	月
+    つき	0	0	700	ツキ
+    が	0	0	300	が
+    も	0	0	300	も
+    に	0	0	300	に
+    のぼる	0	0	300	登る
+    のぼる	0	0	500	昇る
+    めぐまれた	0	0	300	恵まれた
+    あさ	0	0	300	朝
+    はやく	0	0	300	早く
+    め	0	0	300	目
+    あさめ	0	0	300	浅め
+    あめ	0	0	300	飴
+    おちゃ	0	0	300	お茶
+    ごはん	0	0	300	ご飯
+    さめる	0	0	500	冷める
+    さめる	0	0	300	覚める
+    さめ	0	0	300	冷め
+    さめ	0	0	500	覚め
+    ました	0	0	300	ました
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    for (input, expected) in [
+        ("tsukiganoboru", "月が昇る"),
+        ("tsukimonoboru", "月も昇る"),
+        ("tsukinimegumareta", "ツキに恵まれた"),
+        ("asamegasamemashita", "朝目が覚めました"),
+        ("asahayakumegasamemashita", "朝早く目が覚めました"),
+        ("amegasamemashita", "飴が冷めました"),
+        ("ochagasameru", "お茶が冷める"),
+        ("gohangasameru", "ご飯が冷める"),
+    ] {
+        let candidate = engine.candidates(input).first
+        #expect(candidate?.text == expected, "\(input)")
+        #expect(candidate?.segments.map(\.raw).joined() == input)
+    }
+
+    let user = root.appending(path: "user.tsv")
+    try "つき\t付き\nさめる\t覚める\n".write(to: user, atomically: true, encoding: .utf8)
+    let customized = try Engine(dictionary: file, userDictionary: user)
+    #expect(customized.candidates("tsukiganoboru").first?.text == "付きが昇る")
+    #expect(customized.candidates("ochagasameru").first?.text == "お茶が覚める")
+}
