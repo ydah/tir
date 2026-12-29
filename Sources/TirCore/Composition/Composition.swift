@@ -52,13 +52,22 @@ public struct Composition: Sendable {
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
     private var stable: [Segment] {
         guard live else { return [] }
-        // A shorter suffix can collapse several segments into one while a word is incomplete.
-        var count = max(stableCount, segments.count - 2)
-        // Keep the preceding kana so a long vowel before digits cannot become a leading minus.
-        if count > stableCount, segments[count].raw == "-", segments[count + 1].raw.first?.isNumber == true {
-            count -= 1
+        let parts = segments
+        var remaining = 2
+        var boundary = parts.count
+        for i in parts.indices.dropFirst(stableCount).reversed() {
+            let part = parts[i]
+            if part.text == "ー" || Engine.isParticle(part.text) { continue }
+            // Incomplete keystrokes belong to the following word, or one unfinished word at the end.
+            if Engine.isPreviewFragment(part) {
+                if boundary == parts.count { remaining -= 1 }
+            } else {
+                if remaining == 0 { return Array(parts.prefix(boundary)) }
+                remaining -= 1
+            }
+            boundary = i
         }
-        return Array(segments.prefix(count))
+        return Array(parts.prefix(stableCount))
     }
 
     public var choices: [String] { Array(lazyChoices) }

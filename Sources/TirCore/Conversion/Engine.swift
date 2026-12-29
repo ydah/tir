@@ -69,6 +69,13 @@ public struct Engine: Converter {
         return Self.english.first { $0.count > prefix.count && $0.lowercased().hasPrefix(prefix) }
     }
 
+    static func isPreviewFragment(_ segment: Segment) -> Bool {
+        if segment.text == "っ" || segment.text == "ッ" { return true }
+        return segment.raw == segment.text
+            && segment.raw.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) }
+            && englishWords[segment.raw.lowercased()] == nil
+    }
+
     private struct Edge {
         let end: Int
         var word: Word
@@ -88,6 +95,10 @@ public struct Engine: Converter {
     }
 
     private static let japaneseParticles = ["は", "が", "を", "に", "で", "へ", "と", "の", "も", "から", "まで"]
+    static func isParticle(_ text: String) -> Bool {
+        japaneseParticles.contains(text)
+    }
+
     private static let nasalGlides = ["にゃ": "や", "にゅ": "ゆ", "にょ": "よ"]
 
     private func keepsContractedGlide(after kana: String, in keys: [Character], at start: Int) -> Bool {
