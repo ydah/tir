@@ -595,6 +595,30 @@ public struct Engine: Converter {
         func words(_ reading: String, in lexicon: Mozc) -> (words: [Word], hasLonger: Bool) {
             lookups?.words(reading, in: lexicon) ?? lexicon.words(reading)
         }
+        var nasalContinuations: [Int: Bool] = [:]
+        func hasNasalContinuation(at start: Int, in keys: [Character], dictionary: Mozc) -> Bool {
+            if let result = nasalContinuations[start] { return result }
+            var reading = ""
+            var end = start
+            var steps = 0
+            while end < keys.count, end - start < 64 {
+                let (part, length) = romaji.step(keys, at: end, final: true)
+                if part.utf8.allSatisfy({ $0 < 128 }) { break }
+                reading += part
+                end += length
+                steps += 1
+                // A short kana fragment can otherwise compete with a regular n-row syllable.
+                if steps < 4 { continue }
+                let matches = words(reading, in: dictionary)
+                if !matches.words.isEmpty {
+                    nasalContinuations[start] = true
+                    return true
+                }
+                if !matches.hasLonger { break }
+            }
+            nasalContinuations[start] = false
+            return false
+        }
         var reachable = [Bool](repeating: !reachableOnly, count: n + 1)
         reachable[0] = true
         var cues: [Int: Cue] = [:]
@@ -706,12 +730,13 @@ public struct Engine: Converter {
                     }
                     break
                 }
-                if j > i, !hasUserOverride, let lexicon = lookup, keys[j] == "n", keys[j - 1] != "n",
+                if length > 1, previous > i, j + 4 < n, keys[j] == "n", keys[j - 1] != "n",
                    (length == 2 && "aiueo".contains(keys[j + 1]))
-                       || (length == 3 && keys[j + 1] == "y" && Self.nasalGlides[part] != nil) {
-                    // Leave the next syllable for a separate word and penalize the omitted separator.
-                    for word in words(kana + "ん", in: lexicon).words {
-                        addAlternative(j + 1, word, costAdjustment: 5000)
+                       || (length == 3 && keys[j + 1] == "y" && Self.nasalGlides[part] != nil),
+                   !hasUserOverride, let lexicon = lookup {
+                    let matches = words(kana + "ん", in: lexicon).words
+                    if !matches.isEmpty, hasNasalContinuation(at: j + 1, in: keys, dictionary: lexicon) {
+                        for word in matches { addAlternative(j + 1, word, costAdjustment: 5000) }
                     }
                 }
                 if length == 3, keys[j] == "n", keys[j + 1] == "y",
