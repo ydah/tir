@@ -63,7 +63,7 @@ public struct Composition: Sendable {
     public var isDirect: Bool { phase == .direct }
 
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
-    private var stable: [Segment] {
+    private mutating func stable() -> [Segment] {
         guard live else { return [] }
         let parts = segments
         var editableWords = 2
@@ -96,7 +96,7 @@ public struct Composition: Sendable {
         return Array(parts.prefix(stableCount))
     }
 
-    private func stableBoundary(in parts: [Segment], after word: Int, before boundary: Int) -> Int {
+    private mutating func stableBoundary(in parts: [Segment], after word: Int, before boundary: Int) -> Int {
         if let file = engine.previewFile(in: raw) {
             var start = 0
             for i in parts.indices.prefix(boundary) {
@@ -106,16 +106,22 @@ public struct Composition: Sendable {
                 start = end
             }
         }
+        let offset = parts.prefix(stableCount).reduce(0) { $0 + $1.raw.count }
         let first = parts[stableCount]
         let english = Self.isEnglish(first)
         if let letter = first.raw.first, letter.isASCII, letter.isLetter, english || first.text.count == 1 {
-            let offset = parts.prefix(stableCount).reduce(0) { $0 + $1.raw.count }
             if Engine.isPreviewEnglishWord(raw.dropFirst(offset)), english || first.text == engine.reading(first.raw) {
                 return stableCount
             }
         }
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
+        }
+        // A suffix search loses dictionary words that cross a still-ambiguous n.
+        if deferred?.changedBoundaries != true,
+           let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
+                                                  before: boundary, lookups: &lookups) {
+            return nasal
         }
         return boundary
     }
@@ -300,7 +306,7 @@ public struct Composition: Sendable {
         guard !valid.isEmpty else { return }
         if !live || !rerankingPreview { deferred = (valid, deferred?.changedBoundaries ?? false) }
         if live {
-            let fixed = stable
+            let fixed = stable()
             let preview = valid.filter { $0.segments.starts(with: fixed) }
             guard !preview.isEmpty else { return }
             let ranked = prioritize(preview, for: raw)
@@ -361,7 +367,7 @@ public struct Composition: Sendable {
     }
 
     private mutating func refresh() -> String {
-        let fixed = stable
+        let fixed = stable()
         let offset = fixed.reduce(0) { $0 + $1.raw.count }
         let suffix = String(raw.dropFirst(offset))
         selected = 0

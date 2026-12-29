@@ -137,6 +137,79 @@ public struct Engine: Converter {
 
     private static let nasalGlides = ["にゃ": "や", "にゅ": "ゆ", "にょ": "よ"]
 
+    private static func isNasalBoundary(at index: Int, in keys: [Character], part: String, length: Int) -> Bool {
+        guard length > 1, keys[index] == "n", keys[index - 1] != "n" else { return false }
+        let next = keys[index + 1]
+        return (length == 2 && "aiueo".contains(next))
+            || (length == 3 && next == "y" && nasalGlides[part] != nil)
+    }
+
+    private func hasNasalContinuation(at start: Int, in keys: [Character], allowPrefix: Bool = false,
+                                      words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
+        let minimumSteps = 4
+        var reading = ""
+        var end = start
+        var steps = 0
+        while end < keys.count, end - start < 64 {
+            let (part, length) = romaji.step(keys, at: end, final: true)
+            if part.utf8.allSatisfy({ $0 < 128 }) {
+                return allowPrefix && romaji.prefixes.contains(String(keys[end...]))
+                    && (reading.isEmpty || words(reading).hasLonger)
+            }
+            reading += part
+            end += length
+            steps += 1
+            if steps < minimumSteps && !allowPrefix { continue }
+            let matches = words(reading)
+            if steps >= minimumSteps && !matches.words.isEmpty { return true }
+            if !matches.hasLonger { break }
+            if allowPrefix && end == keys.count { return true }
+        }
+        return false
+    }
+
+    func previewNasalBoundary(in input: Substring, segments: ArraySlice<Segment>, before frozenEnd: Int,
+                              lookups: inout Mozc.Lookups?) -> Int? {
+        guard let dictionary,
+              input.utf8.contains(where: { $0 == UInt8(ascii: "n") || $0 == UInt8(ascii: "N") }) else { return nil }
+        let raw = String(input)
+        let keys = normalized(raw, characters: Array(raw))
+        guard let lastNasal = keys.indices.dropFirst(2).dropLast().last(where: {
+            keys[$0] == "n" && keys[$0 - 1] != "n" && "aiueoy".contains(keys[$0 + 1])
+        }) else { return nil }
+        func words(_ reading: String) -> (words: [Word], hasLonger: Bool) {
+            lookups?.words(reading, in: dictionary) ?? dictionary.words(reading)
+        }
+        func alreadySplit(at split: Int, from index: Int, offset: Int) -> Bool {
+            var end = offset
+            for part in segments[index...] {
+                end += part.raw.count
+                if end >= split { return end == split }
+            }
+            return false
+        }
+        var start = 0
+        for index in segments.indices.prefix(upTo: frozenEnd) {
+            defer { start += segments[index].raw.count }
+            var kana = ""
+            var end = start
+            var steps = 0
+            while end <= lastNasal, end - start < 64 {
+                let (part, length) = romaji.step(keys, at: end, final: true)
+                if part.utf8.allSatisfy({ $0 < 128 }) { break }
+                if steps >= 2, Self.isNasalBoundary(at: end, in: keys, part: part, length: length),
+                   !words(kana + "ん").words.isEmpty, !alreadySplit(at: end + 1, from: index, offset: start),
+                   hasNasalContinuation(at: end + 1, in: keys, allowPrefix: true, words: words) {
+                    return index
+                }
+                kana += part
+                end += length
+                steps += 1
+            }
+        }
+        return nil
+    }
+
     private func keepsContractedGlide(after kana: String, in keys: [Character], at start: Int) -> Bool {
         let prefix = kana.suffix(64)
         guard prefix.count > 1 else { return false }
@@ -653,26 +726,9 @@ public struct Engine: Converter {
         var nasalContinuations: [Int: Bool] = [:]
         func hasNasalContinuation(at start: Int, in keys: [Character], dictionary: Mozc) -> Bool {
             if let result = nasalContinuations[start] { return result }
-            let minimumSteps = 4
-            var reading = ""
-            var end = start
-            var steps = 0
-            while end < keys.count, end - start < 64 {
-                let (part, length) = romaji.step(keys, at: end, final: true)
-                if part.utf8.allSatisfy({ $0 < 128 }) { break }
-                reading += part
-                end += length
-                steps += 1
-                if steps < minimumSteps { continue }
-                let matches = words(reading, in: dictionary)
-                if !matches.words.isEmpty {
-                    nasalContinuations[start] = true
-                    return true
-                }
-                if !matches.hasLonger { break }
-            }
-            nasalContinuations[start] = false
-            return false
+            let result = self.hasNasalContinuation(at: start, in: keys) { words($0, in: dictionary) }
+            nasalContinuations[start] = result
+            return result
         }
         var reachable = [Bool](repeating: !reachableOnly, count: n + 1)
         reachable[0] = true
@@ -787,9 +843,7 @@ public struct Engine: Converter {
                     }
                     break
                 }
-                if length > 1, previous > i, j + 4 < n, keys[j] == "n", keys[j - 1] != "n",
-                   (length == 2 && "aiueo".contains(keys[j + 1]))
-                       || (length == 3 && keys[j + 1] == "y" && Self.nasalGlides[part] != nil),
+                if previous > i, j + 4 < n, Self.isNasalBoundary(at: j, in: keys, part: part, length: length),
                    !hasUserOverride, let lexicon = lookup {
                     let matches = words(kana + "ん", in: lexicon).words
                     if !matches.isEmpty, hasNasalContinuation(at: j + 1, in: keys, dictionary: lexicon) {
