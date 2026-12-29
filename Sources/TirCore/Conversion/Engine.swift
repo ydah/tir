@@ -556,7 +556,7 @@ public struct Engine: Converter {
 
     private func preferredUsage(_ kana: String, in keys: [Character], from start: Int, to end: Int,
                                 context: String) -> (text: String, bonus: Int)? {
-        if start == 0, let number = Usage.hourNumbers[kana],
+        if start == 0, end < keys.count, let number = Usage.hourNumbers[kana],
            consumeKana("じかん", in: keys, at: end) != nil {
             return (number, 5000)
         }
@@ -565,7 +565,7 @@ public struct Engine: Converter {
             guard end < keys.count, "たて".contains(romaji.step(keys, at: end, final: true).0) else { return nil }
         }
         let prefix: String?
-        if choices.contains(where: { !$0.left.isEmpty }) {
+        if (start > 0 || !context.isEmpty), choices.contains(where: { !$0.left.isEmpty }) {
             let prefixKeys = Array(keys[..<start].suffix(24))
             prefix = reading(prefixKeys, keys: prefixKeys)
         } else {
@@ -582,6 +582,7 @@ public struct Engine: Converter {
                 if follows && !choice.requireBoth && (!choice.atPhraseEnd || atBoundary(end)) {
                     return (choice.text, 3600)
                 }
+                guard end < keys.count else { continue }
                 for clue in choice.right {
                     if let next = consumeKana(clue, in: keys, at: end), !choice.atPhraseEnd || atBoundary(next) {
                         return (choice.text, 3600)
@@ -942,7 +943,7 @@ public struct Engine: Converter {
                     for word in matches.words {
                         if prefersMeet, word.text == "会い" {
                             bonuses.append((graph[i].count, 800))
-                        } else if i == 0, topics.contains(word.text[...]) {
+                        } else if i == 0, !topics.isEmpty, topics.contains(word.text[...]) {
                             bonuses.append((graph[i].count, 2300))
                         } else if i == 0, prefersYesterday, kana == "きのう", word.text == "昨日" {
                             bonuses.append((graph[i].count, 1100))

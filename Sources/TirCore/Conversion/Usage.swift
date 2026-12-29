@@ -7,7 +7,8 @@ struct Usage {
     let atPhraseEnd: Bool
 
     func follows(_ prefix: String) -> Bool {
-        if orAtPhraseStart && (prefix.last.map { "、。「！？".contains($0) } ?? true) { return true }
+        guard !prefix.isEmpty else { return orAtPhraseStart }
+        if orAtPhraseStart, let last = prefix.last, "、。「！？".contains(last) { return true }
         return left.contains { clue in
             guard prefix.hasSuffix(clue) else { return false }
             guard clue.count <= 2, clue != "には", let previous = prefix.dropLast(clue.count).last else { return true }
