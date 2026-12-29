@@ -56,6 +56,7 @@ import TirCore
         "にほん\t0\t0\t100\t日本", "にゅうこく\t0\t0\t100\t入国",
         "きんにゅうじがわ\t0\t0\t100\t金熊寺川",
         "さむく\t0\t0\t100\t寒く", "なる\t0\t0\t100\tなる", "らしい\t0\t0\t100\tらしい",
+        "ごかく\t0\t0\t100\t互角", "かく\t0\t0\t100\t核",
         "ごかくにん\t0\t0\t100\tご確認", "よろしく\t0\t0\t100\tよろしく",
         "おねがいします\t0\t0\t100\tお願いします", "きのう\t0\t0\t100\t機能", "おう\t0\t0\t100\t王",
         "ごへんしん\t0\t0\t100\tご返信", "ありがとうございます\t0\t0\t100\tありがとうございます",
@@ -101,10 +102,29 @@ import TirCore
         let candidate = engine.candidates(keys).first { $0.text == words.joined() }
         #expect(candidate?.segments.map(\.text) == words, Comment(rawValue: keys))
         #expect(candidate?.segments.map(\.raw) == segments)
+        var live = Composition(engine: engine, live: true)
+        for key in keys { #expect(live.handle(.text(String(key))) == "") }
+        #expect(live.marked == words.joined(), Comment(rawValue: keys))
+        #expect(live.handle(.space) == "")
+        #expect(live.handle(.enter) == words.joined(), Comment(rawValue: keys))
+
         composition.restore(keys)
         _ = composition.handle(.function(6))
         #expect(composition.handle(.enter) == kana)
     }
+    var uppercase = Composition(engine: engine, live: true)
+    for key in "KAKUNINYOROSHIKU" { #expect(uppercase.handle(.text(String(key))) == "") }
+    #expect(uppercase.marked == "確認よろしく")
+
+    var offered = Composition(engine: engine, live: true)
+    #expect(offered.handle(.text("kakuninyoroshi")) == "")
+    let offeredSegments = [Segment(raw: "kaku", text: "各"), Segment(raw: "ninyoro", text: "ニョロ"),
+                           Segment(raw: "shi", text: "市")]
+    offered.offer([Candidate(segments: offeredSegments, cost: 0)], generation: offered.generation)
+    #expect(offered.marked == "各ニョロ市")
+    for key in "ku" { #expect(offered.handle(.text(String(key))) == "") }
+    #expect(offered.marked.hasPrefix("各"))
+
     #expect(engine.candidates("kinou").first?.text == "機能")
     for keys in ["kumonos", "kumonosh", "kumonosu", "kumonosuga", "kumonoshine"] {
         #expect(!engine.lattice(keys)[0].contains { $0.text == "公文" }, Comment(rawValue: keys))
