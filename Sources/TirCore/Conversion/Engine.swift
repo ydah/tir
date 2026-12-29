@@ -698,15 +698,16 @@ public struct Engine: Converter {
     private func edges(_ input: String, context: String, reachableOnly: Bool = false,
                        lookups: inout Mozc.Lookups?) -> ([Character], [[Edge]]) {
         let raw = Array(input)
-        let keys = normalized(input, characters: raw)
+        let lowercaseLetters = input.utf8.allSatisfy { (97...122).contains($0) }
+        let keys = lowercaseLetters ? raw : normalized(input, characters: raw)
         var graph = [[Edge]](repeating: [], count: raw.count)
         guard !raw.isEmpty else { return (raw, graph) }
         let n = raw.count
         let bias = min(max(-5000, englishBias), 5000)
-        let mixedCase = zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
-        let identifier = n <= Self.conversionLimit ? identifier(in: raw, keys: keys, mixedCase: mixedCase) : nil
+        let mixedCase = !lowercaseLetters && zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
+        let identifier = lowercaseLetters || n > Self.conversionLimit ? nil : identifier(in: raw, keys: keys, mixedCase: mixedCase)
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
-        let literal = input.contains(where: { "_/@\\:".contains($0) }) || mixedCase || isoDate
+        let literal = mixedCase || isoDate || (!lowercaseLetters && input.contains { "_/@\\:".contains($0) })
         if (literal && identifier == nil) || n > Self.conversionLimit {
             graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
             if let date = Self.date(input, separator: isoDate ? "-" : "/") {
@@ -976,11 +977,12 @@ public struct Engine: Converter {
             }
         }
         let letters = kana.filter { $0.isASCII && $0.isLetter }
-        let pending = !letters.isEmpty && letters.count < kana.count && kana.hasSuffix(letters)
+        let kanaCount = kana.count
+        let pending = !letters.isEmpty && letters.count < kanaCount && kana.hasSuffix(letters)
             && romaji.prefixes.contains(letters.lowercased())
         let opaque = !letters.isEmpty && !pending
-        let penalty = dictionary == nil ? 0 : kana.count * 4500
-        var preferRaw = identifier == nil && opaque && letters.count * 2 > kana.count
+        let penalty = dictionary == nil ? 0 : kanaCount * 4500
+        var preferRaw = identifier == nil && opaque && letters.count * 2 > kanaCount
         // A known English prefix can inflate the count of letters left after romaji conversion.
         if preferRaw, let englishPrefixEnd, englishPrefixEnd < n,
            let body = particleBody(raw[englishPrefixEnd...]), body.count >= 2 {
