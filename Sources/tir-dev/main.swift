@@ -80,7 +80,10 @@ private func run() throws {
         guard let text = Probe.output(for: args[1]) else { throw CocoaError(.fileReadCorruptFile) }
         print(text)
     case "convert" where (2...3).contains(args.count):
-        for candidate in engine.candidates(args[1], context: context) { print(candidate.text) }
+        var state = Composition(engine: engine)
+        state.context = context
+        state.restore(args[1])
+        for choice in state.choices { print(choice) }
     case "type" where (2...3).contains(args.count):
         var state = Composition(engine: engine)
         state.context = context

@@ -13,6 +13,8 @@ test "$("$dev" type kinyuu)" = "きにゅう
 記入"
 test "$("$dev" type kinnyuu)" = "きんゆう
 金融"
+"$dev" convert kyou | sed -n '2p' | grep -Eq '^[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日$'
+"$dev" convert ima | sed -n '2p' | grep -Eq '^[0-9]{2}:[0-9]{2}$'
 test "$("$dev" type kyouhagithubnipushshita)" = "きょうはGitHubにpushした
 今日はGitHubにpushした"
 "$dev" dump-lattice kyou | jq -e '.reading == "きょう" and .candidates[0].segments[0].text == "今日"' >/dev/null

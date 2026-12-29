@@ -78,15 +78,15 @@ import TirCore
 
 @Test func delayedResultsWaitForSpaceAndPreferencesAffectTheirOrder() {
     var session = Composition(engine: Engine())
-    session.handle(.text("kyou"))
-    let results = ["京", "きょう"].map { Candidate(segments: [Segment(raw: "kyou", text: $0)], cost: 0) }
-    session.preferences = ["kyou": ["きょう": 100]]
+    session.handle(.text("hashi"))
+    let results = ["箸", "はし"].map { Candidate(segments: [Segment(raw: "hashi", text: $0)], cost: 0) }
+    session.preferences = ["hashi": ["はし": 100]]
     session.offer(results, generation: session.generation)
     #expect(session.choices.isEmpty)
     session.handle(.space)
-    #expect(session.choices == ["きょう", "京"])
+    #expect(session.choices == ["はし", "箸"])
     session.handle(.space)
-    #expect(session.handle(.enter) == "京")
+    #expect(session.handle(.enter) == "箸")
 }
 
 @Test func previewWaitsForSpaceEvenWhenModelChoosesLatinText() {

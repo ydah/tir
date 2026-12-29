@@ -10,7 +10,7 @@ public struct Composition: Sendable {
     public static let searchLimit = 8 * pageSize
 
     private enum Phase: Equatable {
-        case direct, typing, choosing, suggesting, editing(Int)
+        case direct, typing, choosing(calendarCount: Int), suggesting, editing(Int)
     }
 
     private let engine: Engine
@@ -112,7 +112,7 @@ public struct Composition: Sendable {
         beforeCorrection = nil
         raw = input
         paths = ranked(input)
-        phase = undo ? .choosing : .suggesting
+        if undo { choose() } else { phase = .suggesting }
     }
 
     public mutating func cancelRestore() {
@@ -181,8 +181,11 @@ public struct Composition: Sendable {
     }
 
     public mutating func extend(_ candidates: [Candidate], generation: Int) {
-        guard self.generation == generation, phase == .choosing || phase == .suggesting,
-              paths.count >= Self.pageSize, selected == 0 else { return }
+        guard self.generation == generation, paths.count >= Self.pageSize, selected == 0 else { return }
+        switch phase {
+        case .choosing, .suggesting: break
+        default: return
+        }
         var seen = Set(choices)
         for candidate in candidates where !candidate.text.isEmpty &&
             candidate.segments.map(\.raw).joined() == raw && seen.insert(candidate.text).inserted {
@@ -272,7 +275,7 @@ public struct Composition: Sendable {
             }
             if phase == .typing {
                 if let pending { paths = prioritize(pending, for: raw) }
-                phase = .choosing
+                choose()
             } else {
                 selected = (selected + (key == .up ? -1 : 1) + paths.count) % paths.count
             }
@@ -311,10 +314,19 @@ public struct Composition: Sendable {
         return ""
     }
 
+    private mutating func choose() {
+        let values = Self.calendarChoices(engine.reading(raw)).filter { $0 != paths.first?.text }
+        phase = .choosing(calendarCount: values.count)
+        guard !values.isEmpty else { return }
+        paths.removeAll { values.contains($0.text) }
+        let additions = values.map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
+        paths.insert(contentsOf: additions, at: 1)
+    }
+
     private mutating func commit() -> String {
         let result = display(final: true)
         beforeCorrection = nil
-        if sessionLearning, phase == .choosing, selected > 0,
+        if sessionLearning, case .choosing(let calendarCount) = phase, selected > calendarCount,
            raw.utf8.count <= 256, result.utf8.count <= 256 {
             remember(Segment(raw: raw, text: result))
         }

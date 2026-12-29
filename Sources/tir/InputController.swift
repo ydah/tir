@@ -115,7 +115,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
         }
         if !state.raw.isEmpty || (committed.isEmpty && !raw.isEmpty) { render(client) }
         else { panel.hide() }
-        if opening, allowed, Self.settings.idleSearch == true, state.choices.count == Composition.pageSize {
+        if opening, allowed, Self.settings.idleSearch == true,
+           (Composition.pageSize..<Composition.searchLimit).contains(state.candidates.count) {
             run(.search(raw: state.raw, context: state.context, bias: engine.englishBias))
         } else if allowed, !state.raw.isEmpty, state.choices.isEmpty {
             let generation = state.generation, keys = state.raw, context = state.context
