@@ -23,9 +23,47 @@ import TirCore
     ("localhostdekaihatsu", "localhostで開発"),
     ("pytorchdejissou", "PyTorchで実装"),
     ("10.0.0.1nipingsuru", "10.0.0.1にpingする"),
+    ("node.jswoyomu", "node.jsを読む"),
+    ("vscodedekaku", "VSCodeで書く"),
+    ("kyouhadockercomposedekaihatsu", "今日はDocker Composeで開発"),
 ])
 func englishVocabularyInJapanese(keys: String, expected: String) {
     #expect(Engine().candidates(keys).first?.text == expected)
+}
+
+@Test(arguments: [
+    ("githubactions", "GitHub Actions"),
+    ("githubcopilot", "GitHub Copilot"),
+    ("dockercompose", "Docker Compose"),
+    ("rubyonrails", "Ruby on Rails"),
+    ("nodejs", "Node.js"),
+])
+func productNamesInJapanese(keys: String, name: String) {
+    var session = Composition(engine: Engine(), live: true)
+    for key in keys + "wotsukau" { session.handle(.text(String(key))) }
+    #expect(session.marked == name + "を使う")
+    #expect(session.handle(.space) == "")
+    #expect(session.candidates.first?.segments.first == Segment(raw: keys, text: name))
+    #expect(session.handle(.enter) == name + "を使う")
+
+    session.handle(.text(String(keys.dropLast())))
+    #expect(session.handle(.tab) == name)
+    session.handle(.text(keys))
+    session.handle(.function(10))
+    #expect(session.handle(.enter) == keys)
+}
+
+@Test func productNamesRespectUserDictionary() throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "githubactions\t社内CI\n".write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    #expect(engine.candidates("githubactionswotsukau").first?.text == "社内CIを使う")
+}
+
+@Test(arguments: ["githubactions()", "githubactions-test", "GITHUBactions", "githubactions2"])
+func productNamesKeepCodeUnspaced(keys: String) {
+    #expect(Engine().candidates(keys).first?.text.contains("GitHub Actions") == false)
 }
 
 @Test func englishVocabularyKeepsRawSegments() {
@@ -37,7 +75,8 @@ func englishVocabularyInJapanese(keys: String, expected: String) {
     #expect(engine.lattice(keys).first?.contains { $0.text == keys } == true)
 }
 
-@Test(arguments: ["iPhone", "macOSwoqzx", "autoCommit"])
+@Test(arguments: ["iPhone", "macOSwoqzx", "autoCommit", "githubActions", "node.js",
+                  "githubactions.yml", "https://github.com/dockercompose"])
 func englishVocabularyKeepsLiteralInput(keys: String) {
     #expect(Engine().candidates(keys).first?.text == keys)
 }
@@ -46,6 +85,10 @@ func englishVocabularyKeepsLiteralInput(keys: String) {
     #expect(Engine().completion("gemfi") == "Gemfile")
     #expect(Engine().completion("pyt") == "Python")
     #expect(Engine().completion("pyto") == "PyTorch")
+    #expect(Engine().completion("gith") == "GitHub")
+    #expect(Engine().completion("docker") == "Dockerfile")
+    #expect(Engine().completion("ruby") == "RubyGems")
+    #expect(Engine().completion("nod") == "Node")
 }
 
 @Test(arguments: [
