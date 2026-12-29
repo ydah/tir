@@ -133,6 +133,13 @@ jq -es '
               all(.[]; .unhandled == 0))}
 ' "$tmp/repeat" "$tmp/controls" "$tmp/masked" > "$tmp/context"
 cat "$tmp/context"
+echo "live"
+"$dev" typing --live Bench/Mixed/regression.jsonl Bench/Everyday/regression.jsonl \
+    Bench/Context/regression.jsonl Bench/Context/controls.jsonl Bench/Readings/regression.jsonl \
+    Bench/Split/regression.jsonl Bench/Phrases/regression.jsonl Bench/Contrast/regression.jsonl \
+    Bench/Conversation/regression.jsonl > "$tmp/live"
+cat "$tmp/live"
+jq -e '.count > 0 and .correct == .count and .corrections == 0 and .unhandled == 0 and .misses == 0' "$tmp/live" >/dev/null
 "$dev" bench > "$tmp/bench"
 "$dev" bench Bench/Mixed >> "$tmp/bench"
 "$dev" bench Bench/Usage >> "$tmp/bench"

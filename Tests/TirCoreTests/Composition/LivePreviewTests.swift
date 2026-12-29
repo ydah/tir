@@ -46,4 +46,46 @@ import TirCore
     let unfinished = String(repeating: "k", count: 65)
     for key in unfinished { #expect(session.handle(.text(String(key))) == "") }
     #expect(session.raw == unfinished)
+
+    session.reset()
+    let stable = String(repeating: "ko-hi-", count: 20)
+    let committed = stable.compactMap { session.handle(.text(String($0))) }.joined()
+    #expect(!committed.isEmpty)
+    #expect(!session.raw.isEmpty)
+    #expect(session.handle(.space) == "")
+    #expect(committed + (session.handle(.enter) ?? "") == String(repeating: "コーヒー", count: 20))
+}
+
+@Test func automaticCommitKeepsAProvisionalPrefixEditable() throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try """
+    きのう\t0\t0\t100\t機能
+    きのう\t0\t0\t200\t昨日
+    は\t0\t0\t100\tは
+    かいしゃ\t0\t0\t100\t会社
+    の\t0\t0\t100\tの
+    かいぎ\t0\t0\t100\t会議
+    で\t0\t0\t100\tで
+    あたらしい\t0\t0\t100\t新しい
+    ぷろじぇくと\t0\t0\t100\tプロジェクト
+    について\t0\t0\t100\tについて
+    はなしあい\t0\t0\t100\t話し合い
+    ました\t0\t0\t100\tました
+    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+
+    let input = "kinouhakaisyanokaigideatarashiipurojekutonitsuitehanashiaimashita"
+    var session = Composition(engine: engine, live: true)
+    let committed = input.compactMap { session.handle(.text(String($0))) }.joined()
+    #expect(committed.isEmpty)
+    #expect(session.raw == input)
+    let expected = try #require(engine.candidates(input).first?.text)
+    #expect(expected.hasPrefix("昨日"))
+    #expect(session.handle(.space) == "")
+    #expect(session.handle(.enter) == expected)
 }
