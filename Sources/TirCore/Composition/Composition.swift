@@ -427,20 +427,33 @@ public struct Composition: Sendable {
                 return refresh()
             }
         case .space, .up, .down:
-            if key == .space, phase == .typing || (paths.count == 1 && marked == raw), endsWithEnglish {
-                return commit() + " "
-            }
+            let commitMarked = phase == .typing ? preview == .whole : paths.count == 1 && marked == raw
+            if key == .space, commitMarked, endsWithEnglish { return commit() + " " }
             if phase == .typing {
+                let heldPreview = preview == .whole ? nil : paths.first
+                let englishPunctuation = (raw.last == "." || raw.last == ",")
+                    && heldPreview?.text.last == raw.last && endsWithEnglish
                 if let deferred {
                     paths = prioritize(deferred.candidates, for: raw)
-                } else if preview != .whole, let first = paths.first {
+                } else if heldPreview != nil {
                     paths = ranked(raw)
-                    if !paths.contains(where: { $0.text == first.text }) {
-                        paths.insert(first, at: min(paths.count, Self.pageSize - 1))
-                        paths = promoted(paths)
-                    }
                 } else if previewSearch != nil {
                     paths = candidates
+                }
+                if let heldPreview, let first = paths.first {
+                    let index = paths.firstIndex { $0.text == heldPreview.text }
+                    let rawFallback = first.segments == [Segment(raw: raw, text: raw)]
+                        && !heldPreview.text.allSatisfy(\.isASCII)
+                    if englishPunctuation || rawFallback,
+                       (preferences[raw]?[first.text] ?? 0) <= 0,
+                       !first.segments.contains(where: { (preferences[$0.raw]?[$0.text] ?? 0) > 0 }),
+                       !corrections.contains(where: { $0.raw == raw && $0.text == first.text }) {
+                        let retained = index.map { paths.remove(at: $0) } ?? heldPreview
+                        paths.insert(retained, at: 0)
+                    } else if deferred == nil, index == nil {
+                        paths.insert(heldPreview, at: min(paths.count, Self.pageSize - 1))
+                        paths = promoted(paths)
+                    }
                 }
                 if key == .space, preview != .whole, endsWithEnglish { return commit() + " " }
                 choose()
