@@ -67,6 +67,57 @@ import TirCore
     #expect(session.handle(.left) == nil)
 }
 
+@Test(arguments: [false, true]) func correctedEnglishUsesNormalSpaceAndTab(live: Bool) {
+    var session = Composition(engine: Engine(), live: live)
+    session.handle(.text("githb"))
+    session.handle(.backward)
+    #expect(session.handle(.text("u")) == "")
+    #expect(session.handle(.space) == "GitHub ")
+    #expect(session.marked.isEmpty)
+    #expect(session.editCaret == nil)
+
+    session.handle(.text("xgithubcop"))
+    session.handle(.start)
+    session.handle(.forwardDelete)
+    #expect(session.handle(.tab) == "GitHub Copilot")
+    #expect(session.marked.isEmpty)
+    #expect(session.editCaret == nil)
+}
+
+@Test(arguments: [false, true]) func unmatchedTabKeepsTheEditedTextAndCaret(live: Bool) {
+    var session = Composition(engine: Engine(), live: live)
+    session.handle(.text("kyxou"))
+    session.handle(.start)
+    session.handle(.forward)
+    session.handle(.forward)
+    session.handle(.forwardDelete)
+    #expect(session.handle(.tab) == nil)
+    #expect(session.marked == "kyou")
+    #expect(session.editCaret == 2)
+    #expect(session.handle(.enter) == (live ? "今日" : "きょう"))
+}
+
+@Test(arguments: [false, true]) func correctedEnglishKeepsTrailingPunctuation(live: Bool) {
+    for (raw, punctuation, expected) in [("githubcopilot", ".", "GitHub Copilot."),
+                                        ("github", ",", "GitHub,"),
+                                        ("github", "...", "GitHub..."),
+                                        ("kyou", ".", live ? "今日。" : "きょう。")] {
+        var session = Composition(engine: Engine(), live: live)
+        session.handle(.text(raw + "x"))
+        session.handle(.backward)
+        session.handle(.forwardDelete)
+        for key in punctuation { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.marked == raw + punctuation)
+
+        var resumed = session
+        #expect(resumed.handle(.escape) == "")
+        #expect(resumed.marked == expected)
+        #expect(resumed.editCaret == nil)
+        #expect(resumed.handle(.enter) == expected)
+        #expect(session.handle(.enter) == expected)
+    }
+}
+
 @Test func committedEditsUseTheNormalReadingOrFunctionKey() {
     for live in [true, false] {
         for key in [Key.enter, .direct, .japanese] {
