@@ -61,6 +61,49 @@ func productNamesInJapanese(keys: String, name: String) {
     #expect(engine.candidates("githubactionswotsukau").first?.text == "社内CIを使う")
 }
 
+@Test func spaceConvertsJapaneseAfterEnglishWords() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    に\t1\t1\t1200\tに
+    する\t1\t1\t3000\tする
+    を\t1\t1\t1200\tを
+    つかう\t1\t1\t3000\t使う
+    かく\t1\t1\t3000\t書く
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "2\n0\n0\n0\n0".write(to: root.appending(path: "connection_single_column.txt"),
+                            atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    for (keys, expected) in [("typescriptnisuru", "TypeScriptにする"),
+                             ("mysqlwotsukau", "MySQLを使う"),
+                             ("htmlwokaku", "HTMLを書く")] {
+        #expect(engine.candidates(keys).first?.text == expected)
+        var session = Composition(engine: engine, live: true, autoCommit: true)
+        for key in keys { session.handle(.text(String(key))) }
+        #expect(session.handle(.space) == "")
+        #expect(session.handle(.enter) == expected)
+
+        session.handle(.text(keys))
+        session.handle(.function(10))
+        #expect(session.handle(.enter) == keys)
+    }
+
+    var englishBiased = engine
+    englishBiased.englishBias = 5000
+    #expect(englishBiased.candidates("mysql").first?.text == "MySQL")
+    for code in ["mysqldemo", "mysqldelete", "htmlwokaku.json", "mysqlWotsukau",
+                 "https://example.com/mysqlwotsukau"] {
+        #expect(engine.candidates(code).first?.text == code)
+        #expect(englishBiased.candidates(code).first?.text == code)
+    }
+    #expect(engine.candidates("typescriptniqzx").first?.text == "typescriptniqzx")
+    #expect(englishBiased.candidates("typescriptniqzx").first?.text == "TypeScriptにqzx")
+}
+
 @Test(arguments: ["githubactions()", "githubactions-test", "GITHUBactions", "githubactions2"])
 func productNamesKeepCodeUnspaced(keys: String) {
     #expect(Engine().candidates(keys).first?.text.contains("GitHub Actions") == false)
