@@ -117,7 +117,6 @@ public struct Composition: Sendable {
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
         }
-        // A suffix search loses dictionary words that cross a still-ambiguous n.
         if deferred?.changedBoundaries != true,
            let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
                                                   before: boundary, lookups: &lookups) {
@@ -236,10 +235,13 @@ public struct Composition: Sendable {
         return result
     }
 
+    private func canReplaceReadingFallback(_ candidate: Candidate) -> Bool {
+        engine.isReadingFallback(candidate) && preferences[raw]?[candidate.text] == nil
+            && !corrections.contains { $0.raw == raw && $0.text == candidate.text }
+    }
+
     private mutating func promoteReadingConversion() {
-        guard live, let fallback = paths.first, engine.isReadingFallback(fallback),
-              preferences[raw]?[fallback.text] == nil,
-              !corrections.contains(where: { $0.raw == raw && $0.text == fallback.text }),
+        guard live, let fallback = paths.first, canReplaceReadingFallback(fallback),
               let index = paths.firstIndex(where: { $0.segments.count > 1 }) else { return }
         let parts = paths[index].segments
         let wordIndex = ["お", "ご"].contains(parts[0].text) ? 1 : 0
@@ -249,7 +251,6 @@ public struct Composition: Sendable {
         guard reading.count > 1, word.text.unicodeScalars.contains(where: { $0.properties.isIdeographic })
         else { return }
 
-        // Convert the supported word before a particle while keeping the rest of the reading.
         let prefix = parts.prefix(wordIndex).map(\.text).joined()
         let suffix = parts.dropFirst(wordIndex + 1).map(\.text).joined()
         guard prefix + reading + suffix == fallback.text else { return }
@@ -341,17 +342,29 @@ public struct Composition: Sendable {
         }
     }
 
+    private mutating func rankedWholePreview() -> (candidates: [Candidate], preferred: Bool)? {
+        let registered = engine.registeredWords(for: raw)
+        let preference = preferences[raw]
+        let correction = corrections.last(where: { $0.raw == raw })?.text
+        guard !registered.isEmpty || correction != nil || preference?.values.contains(where: { $0 > 0 }) == true
+        else { return nil }
+
+        let candidates = ranked(raw)
+        let best = candidates[0]
+        let text = best.text
+        let learned = (text != raw || !text.allSatisfy(\.isASCII))
+            && (text == correction || (preference?[text] ?? 0) > 0)
+        return (candidates, learned || (best.segments.count == 1 && registered.contains(text)))
+    }
+
     private mutating func canCommitPrefix(
-        _ fixed: [Segment], offset: Int, suffix: String, offeredBoundary: Bool, whole: [Candidate]?
+        _ fixed: [Segment], offset: Int, suffix: String, whole: [Candidate]?
     ) -> Bool {
-        if raw.count >= Engine.conversionLimit || (preview == .whole && offeredBoundary) { return true }
         guard preview != .disputedPrefix else { return false }
         if let last = engine.reading(suffix, final: false).last, last.isASCII && last.isLetter { return false }
         let whole = whole ?? ranked(raw)
         var best = whole[0]
-        if engine.isReadingFallback(best), preferences[raw]?[best.text] == nil,
-           !corrections.contains(where: { $0.raw == raw && $0.text == best.text }),
-           let segmented = whole.first(where: { $0.segments.count > 1 }) {
+        if canReplaceReadingFallback(best), let segmented = whole.first(where: { $0.segments.count > 1 }) {
             best = segmented
         }
         var text = ""
@@ -382,38 +395,26 @@ public struct Composition: Sendable {
 
         let length = raw.count
         let shouldAutoCommit = autoCommit && length >= 64
-        let canRestoreWhole = length < Engine.conversionLimit
-            && (engine.hasUserEntries || !preferences.isEmpty || !corrections.isEmpty)
+        let atLimit = length >= Engine.conversionLimit
+        let canRestoreWhole = !atLimit && (engine.hasUserEntries || !preferences.isEmpty || !corrections.isEmpty)
         var offeredBoundary = false
-        if length < Engine.conversionLimit, canRestoreWhole || (shouldAutoCommit && preview == .whole),
+        if !atLimit, canRestoreWhole || (shouldAutoCommit && preview == .whole),
            let deferred, deferred.changedBoundaries, let offered = deferred.candidates.first?.segments {
             let previous = offered.map(\.raw).joined()
             let original = engine.candidates(previous, context: context, limit: 1, lookups: &lookups).first
             offeredBoundary = original?.segments.elementsEqual(offered, by: { $0.raw == $1.raw }) != true
         }
         offeredPrefix = offeredPrefix || (canRestoreWhole && offeredBoundary)
-        var whole: [Candidate]?
-        if canRestoreWhole, !offeredPrefix {
-            let registered = engine.registeredWords(for: raw)
-            let preference = preferences[raw]
-            let correction = corrections.last(where: { $0.raw == raw })?.text
-            if !registered.isEmpty || correction != nil || preference?.values.contains(where: { $0 > 0 }) == true {
-                let candidates = ranked(raw)
-                whole = candidates
-                let best = candidates[0]
-                let text = best.text
-                let learned = (text != raw || !text.allSatisfy(\.isASCII))
-                    && (text == correction || (preference?[text] ?? 0) > 0)
-                if learned || (best.segments.count == 1 && registered.contains(text)) {
-                    stableCount = 0
-                    preview = .whole
-                    paths = candidates
-                    return ""
-                }
-            }
+        let whole = canRestoreWhole && !offeredPrefix ? rankedWholePreview() : nil
+        if let whole, whole.preferred {
+            stableCount = 0
+            preview = .whole
+            paths = whole.candidates
+            return ""
         }
+        let forced = atLimit || (preview == .whole && offeredBoundary)
         if shouldAutoCommit,
-           canCommitPrefix(fixed, offset: offset, suffix: suffix, offeredBoundary: offeredBoundary, whole: whole) {
+           forced || canCommitPrefix(fixed, offset: offset, suffix: suffix, whole: whole?.candidates) {
             beforeCorrection = nil
             stableCount = 0
             preview = .whole
@@ -421,11 +422,10 @@ public struct Composition: Sendable {
             lookups = Mozc.Lookups()
             refreshPreview(suffix)
             return fixed.map(\.text).joined()
-        } else {
-            stableCount = fixed.count
-            if preview == .whole { preview = .suffix }
-            refreshPreview(suffix, prefix: fixed)
         }
+        stableCount = fixed.count
+        if preview == .whole { preview = .suffix }
+        refreshPreview(suffix, prefix: fixed)
         return ""
     }
 

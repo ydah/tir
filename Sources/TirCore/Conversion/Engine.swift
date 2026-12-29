@@ -1120,7 +1120,6 @@ public struct Engine: Converter {
                     }
                     pending[child] = path
                 }
-                // An optimal child keeps the parent's estimate and outranks every equally cheap pending path by advancing farther.
                 if let best { pending.append(best) }
             }
 
