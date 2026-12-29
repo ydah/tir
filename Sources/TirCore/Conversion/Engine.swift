@@ -94,6 +94,7 @@ public struct Engine: Converter {
         else { return false }
         let kana = reading(segment.raw)
         return segment.text == kana && user[kana]?.contains(kana) != true
+            && user[segment.raw.lowercased().kana(offset: -96)]?.contains(kana) != true
     }
 
     static func isPreviewEnglishWord(_ input: Substring) -> Bool {

@@ -227,6 +227,26 @@ public struct Composition: Sendable {
         return result
     }
 
+    private mutating func promoteReadingConversion() {
+        guard live, let fallback = paths.first, engine.isReadingFallback(fallback),
+              preferences[raw]?[fallback.text] == nil,
+              !corrections.contains(where: { $0.raw == raw && $0.text == fallback.text }),
+              let index = paths.firstIndex(where: { $0.segments.count > 1 }) else { return }
+        let parts = paths[index].segments
+        let wordIndex = ["お", "ご"].contains(parts[0].text) ? 1 : 0
+        guard parts.count > wordIndex + 2, Engine.isParticle(parts[wordIndex + 1].text) else { return }
+        let word = parts[wordIndex]
+        let reading = engine.reading(word.raw)
+        guard reading.count > 1, word.text.unicodeScalars.contains(where: { $0.properties.isIdeographic })
+        else { return }
+
+        // Convert the supported word before a particle while keeping the rest of the reading.
+        let prefix = parts.prefix(wordIndex).map(\.text).joined()
+        let suffix = parts.dropFirst(wordIndex + 1).map(\.text).joined()
+        guard prefix + reading + suffix == fallback.text else { return }
+        paths.insert(paths.remove(at: index), at: 0)
+    }
+
     private mutating func ranked(_ input: String, limit: Int = Self.pageSize) -> [Candidate] {
         let results = engine.candidates(input, context: context, limit: limit, lookups: &lookups)
         if results.isEmpty {
@@ -462,6 +482,7 @@ public struct Composition: Sendable {
                     }
                 }
                 if key == .space, preview != .whole, endsWithEnglish { return commit() + " " }
+                promoteReadingConversion()
                 choose()
             } else {
                 selected = (selected + (key == .up ? -1 : 1) + paths.count) % paths.count
