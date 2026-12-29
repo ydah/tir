@@ -840,13 +840,20 @@ public struct Engine: Converter {
 
     func candidates(_ input: String, context: String, limit: Int, lookups: inout Mozc.Lookups?) -> [Candidate] {
         guard !input.isEmpty, limit > 0 else { return [] }
-        let (raw, graph) = edges(input, context: context, reachableOnly: true, lookups: &lookups)
+        let (_, graph) = edges(input, context: context, reachableOnly: true, lookups: &lookups)
         let end = graph.count
 
         struct Key: Hashable {
             let position: Int
             let right: Int
             let text: String
+            let textHash: Int
+
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(position)
+                hasher.combine(right)
+                hasher.combine(textHash)
+            }
         }
         struct Prefix {
             let position: Int
@@ -952,6 +959,15 @@ public struct Engine: Converter {
 
             enqueue(0, 0, 0)
             var result = [Candidate]()
+            var rawIndices = [String.Index]()
+            func segment(_ edge: Edge, from start: Int) -> Segment {
+                if start == 0 && edge.end == end { return Segment(raw: input, text: edge.word.text) }
+                if rawIndices.isEmpty {
+                    rawIndices = Array(input.indices)
+                    rawIndices.append(input.endIndex)
+                }
+                return Segment(raw: String(input[rawIndices[start]..<rawIndices[edge.end]]), text: edge.word.text)
+            }
             while let path = pending.first {
                 let last = pending.removeLast()
                 if !pending.isEmpty {
@@ -972,15 +988,17 @@ public struct Engine: Converter {
                 let edge = graph[prefix.position][path.edge]
                 let right = width == 0 || path.end == end ? 0 : edge.word.right
                 let text = prefix.text + edge.word.text
-                guard settled.insert(Key(position: path.end, right: right, text: text)).inserted else { continue }
+                guard settled.insert(Key(position: path.end, right: right, text: text, textHash: text.hashValue)).inserted else {
+                    continue
+                }
                 if path.end == end {
-                    var segments = [edge.segment(from: prefix.position, in: raw, input: input)]
+                    var segments = [segment(edge, from: prefix.position)]
                     var parent = path.parent
                     while parent != 0 {
                         let prefix = prefixes[parent]
                         parent = prefix.parent
                         let start = prefixes[parent].position
-                        segments.append(graph[start][prefix.edge].segment(from: start, in: raw, input: input))
+                        segments.append(segment(graph[start][prefix.edge], from: start))
                     }
                     result.append(Candidate(segments: segments.reversed(), cost: path.estimate))
                     if result.count == limit { break }

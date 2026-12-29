@@ -42,6 +42,7 @@ import TirCore
     let file = root.appending(path: "dict.bin")
 
     let words = "め\t0\t7\t0\tカ\u{3099}\nめ\t0\t8\t0\tガ\nめ\t0\t1\t30\t芽\nそ\t7\t1\t20\t印\nそ\t0\t1\t0\t素\n"
+        + "が\t0\t1\t0\t素\n"
     try words.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "2\n0\n100\n50\n0\n".write(
         to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -53,4 +54,7 @@ import TirCore
     #expect(candidates.map(\.cost) == [50, 70, 100, 130])
     #expect(candidates.first?.segments.map(\.raw) == ["me", "so"])
     #expect(candidates.first?.text.utf8.elementsEqual("カ\u{3099}素".utf8) == true)
+
+    let first = try #require(engine.candidates("Meか\u{3099}", limit: 1).first)
+    #expect(first.segments.map(\.raw).map { Array($0.utf8) } == ["Me", "か\u{3099}"].map { Array($0.utf8) })
 }
