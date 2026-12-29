@@ -69,6 +69,7 @@ public struct Composition: Sendable {
             let part = parts[i]
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
             if i > parts.startIndex, ["て", "ま", "まし", "ます", "ませ"].contains(part.text),
+               part.text != "て" || i + 1 == parts.endIndex,
                !Self.isEnglish(parts[i - 1]), !Engine.isParticle(parts[i - 1].text) { continue }
             if i + 2 == parts.endIndex, part.raw.utf8.count == 1, part.text.count == 1,
                part.raw != part.text, parts[i + 1].raw == parts[i + 1].text,
