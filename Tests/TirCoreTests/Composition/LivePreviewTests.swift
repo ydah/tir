@@ -38,8 +38,23 @@ import TirCore
     ちかく	0	0	100	近く
     に	0	0	100	に
     すむ	0	0	100	住む
+    しん	0	0	100	新
+    しんちょ	0	0	100	新著
+    しんちょう	0	0	100	身長
+    しんちょう	0	1	200	慎重
+    に	1	1	100	に
+    うん	0	0	100	生ん
+    うんてん	2	0	100	運転
+    て	0	0	100	て
+    ね	0	0	100	ね
+    かお	0	1	100	顔
+    を	1	1	100	を
+    あげ	0	0	100	あげ
+    あげ	2	0	200	上げ
+    ま	0	0	100	ま
+    ます	0	0	100	ます
     """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "2\n0\n500\n500\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try "3\n0\n500\n1500\n500\n0\n0\n0\n0\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     let dictionary = directory.appending(path: "dictionary.bin")
     try Engine.buildDictionary(from: directory, to: dictionary)
     let engine = try Engine(dictionary: dictionary, userDictionary: nil)
@@ -51,6 +66,8 @@ import TirCore
         ("pythonwotsukau", "Pythonを使う"),
         ("Gemfile.lockwoyomu", "Gemfile.lockを読む"),
         ("localhostdeugoku", "localhostで動く"),
+        ("shinchouniuntenshitene", "慎重に運転してね"),
+        ("kaowoagemasu", "顔を上げます"),
     ] {
         var session = Composition(engine: engine, live: true)
         for key in input { #expect(session.handle(.text(String(key))) == "") }
