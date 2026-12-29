@@ -147,3 +147,27 @@ import TirCore
         #expect(session.handle(.enter) == kana)
     }
 }
+
+@Test(arguments: [false, true], [false, true])
+func automaticCommitKeepsARegisteredWholeCandidateEditable(idleSearch: Bool, reranked: Bool) throws {
+    let prefix = String(repeating: "あ", count: 59)
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "\(prefix)\t旧文\nか\t甲\nき\t乙\nかき\t柿\n\(prefix)かきん\t新しい登録文\n".write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    let input = String(repeating: "a", count: 59) + "kaki"
+    var session = Composition(engine: engine, live: true)
+    for key in input { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.marked == "旧文甲乙")
+    if reranked {
+        let alternate = try #require(session.candidates.first { $0.text == "旧文柿" })
+        session.offer([alternate], generation: session.generation, rerankingPreview: true)
+        #expect(session.marked == "旧文柿")
+    }
+    if idleSearch { session.offer(engine.candidates(input), generation: session.generation) }
+
+    #expect(session.handle(.text("n")) == "")
+    #expect(session.raw == input + "n")
+    #expect(session.handle(.space) == "")
+    #expect(session.handle(.enter) == "新しい登録文")
+}
