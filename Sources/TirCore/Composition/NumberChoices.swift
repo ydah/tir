@@ -2,6 +2,7 @@ import Foundation
 
 extension Composition {
     static func numberChoices(_ raw: String) -> [String] {
+        guard let first = raw.utf8.first, (48...57).contains(first) || first == UInt8(ascii: "-") else { return [] }
         // Japanese spell-out falls back to Arabic numerals at 10^18.
         guard let match = raw.wholeMatch(of: /(-?)(0|[1-9][0-9]{0,17})(?:\.([0-9]{1,18}))?/) else { return [] }
         let (_, sign, whole, fraction) = match.output
