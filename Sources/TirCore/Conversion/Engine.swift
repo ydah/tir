@@ -1025,9 +1025,11 @@ public struct Engine: Converter {
             var settled = Set<Key>()
             var pending: [Path] = []
             var order = 0
+            let firstOnly = limit == 1
 
             func enqueue(_ position: Int, _ right: Int, _ cost: Int) {
                 let parent = prefixes.count - 1
+                var best: Path?
                 for (index, edge) in graph[position].enumerated() {
                     let nextRight = connectionCostIndex(edge.word.right)
                     let rest = remainingCost[edge.end * stride + rightSlots[nextRight]]
@@ -1036,6 +1038,11 @@ public struct Engine: Converter {
                     let path = Path(parent: parent, edge: index, end: edge.end, cost: nextCost,
                                     estimate: nextCost + rest, order: order)
                     order += 1
+                    if firstOnly {
+                        if let best, !path.precedes(best) { continue }
+                        best = path
+                        continue
+                    }
                     var child = pending.count
                     pending.append(path)
                     while child > 0 {
@@ -1046,6 +1053,8 @@ public struct Engine: Converter {
                     }
                     pending[child] = path
                 }
+                // An optimal child keeps the parent's estimate and outranks every equally cheap pending path by advancing farther.
+                if let best { pending.append(best) }
             }
 
             enqueue(0, 0, 0)
@@ -1078,9 +1087,12 @@ public struct Engine: Converter {
                 let prefix = prefixes[path.parent]
                 let edge = graph[prefix.position][path.edge]
                 let right = width == 0 || path.end == end ? 0 : edge.word.right
-                let text = prefix.text + edge.word.text
-                guard settled.insert(Key(position: path.end, right: right, text: text, textHash: text.hashValue)).inserted else {
-                    continue
+                var text = ""
+                if !firstOnly {
+                    text = prefix.text + edge.word.text
+                    guard settled.insert(Key(position: path.end, right: right, text: text, textHash: text.hashValue)).inserted else {
+                        continue
+                    }
                 }
                 if path.end == end {
                     var segments = [segment(edge, from: prefix.position)]
