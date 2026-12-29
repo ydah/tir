@@ -253,6 +253,22 @@ public struct Composition: Sendable {
         if defersCandidates { previewSearch = (input, context, prefix) }
     }
 
+    private mutating func appendEnglishPunctuation(_ punctuation: String) -> Bool {
+        guard let last = segments.last, Self.isEnglish(last) else { return false }
+        let tail = Segment(raw: last.raw + punctuation, text: last.text + punctuation)
+        paths = [Candidate(segments: segments.dropLast() + [tail], cost: 0)]
+        return true
+    }
+
+    private mutating func refreshEditedKeys() {
+        let trailing = raw.reversed().prefix(while: { $0 == "." || $0 == "," }).count
+        if trailing > 0, trailing < raw.count {
+            refreshPreview(String(raw.dropLast(trailing)))
+            if appendEnglishPunctuation(String(raw.suffix(trailing))) { return }
+        }
+        refreshPreview(raw)
+    }
+
     public mutating func offer(_ candidates: [Candidate], generation: Int, rerankingPreview: Bool = false) {
         guard generation == self.generation, phase == .typing, !raw.isEmpty else { return }
         let valid = candidates.filter {
@@ -353,14 +369,11 @@ public struct Composition: Sendable {
         defer { deferred = nil }
         if case .editingKeys(let offset) = phase {
             switch key {
-            case .enter, .direct, .japanese:
+            case .enter, .direct, .japanese, .space, .up, .down, .escape:
                 phase = .typing
-                paths = ranked(raw)
-            case .space, .up, .down:
-                paths = ranked(raw)
-                choose()
-                return ""
-            case .escape, .function: break
+                refreshEditedKeys()
+                if key == .escape { return "" }
+            case .tab, .function: break
             default: return editKeys(key, at: offset)
             }
         }
@@ -386,11 +399,7 @@ public struct Composition: Sendable {
                 beforeCorrection = nil
             }
             raw += text
-            if text == "." || text == ",", let last = segments.last, Self.isEnglish(last) {
-                let tail = Segment(raw: last.raw + text, text: last.text + text)
-                paths = [Candidate(segments: segments.dropLast() + [tail], cost: 0)]
-                return committed
-            }
+            if text == "." || text == ",", appendEnglishPunctuation(text) { return committed }
             return committed + refresh()
         }
         guard !raw.isEmpty else { return nil }
@@ -443,7 +452,7 @@ public struct Composition: Sendable {
             let page = selected / Self.pageSize
             selected = (page + (key == .pageUp ? -1 : 1) + pages) % pages * Self.pageSize
         case .tab:
-            guard phase == .typing, let completion = engine.completion(raw) else { return nil }
+            guard phase == .typing || editCaret != nil, let completion = engine.completion(raw) else { return nil }
             beforeCorrection = nil
             reset()
             return completion
