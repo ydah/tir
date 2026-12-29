@@ -695,6 +695,14 @@ public struct Engine: Converter {
                     }
                     break
                 }
+                if j > i, !hasUserOverride, let lexicon = lookup, keys[j] == "n", keys[j - 1] != "n",
+                   (length == 2 && "aiueo".contains(keys[j + 1]))
+                       || (length == 3 && keys[j + 1] == "y" && Self.nasalGlides[part] != nil) {
+                    // Leave the next syllable for a separate word and penalize the omitted separator.
+                    for word in words(kana + "ん", in: lexicon).words {
+                        addAlternative(j + 1, word, costAdjustment: 5000)
+                    }
+                }
                 if length == 3, keys[j] == "n", keys[j + 1] == "y",
                    let glide = Self.nasalGlides[part] {
                     let alreadyNasal = j == previous + 1 && keys[previous] == "n" && kana.hasSuffix("ん")

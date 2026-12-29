@@ -82,6 +82,8 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 
 `kinyuu` と打った後でも、変換候補から「金融」を選べます。
 
+「ん」の後ろに別の単語が続くときも、アポストロフィなしで打てます。公開辞書を使うと、`gohenshinarigatougozaimasu` で「ご返信ありがとうございます」、`gokakuninyoroshikuonegaishimasu` で「ご確認よろしくお願いします」を候補から選べます。
+
 ### あいさつの打ち間違いを候補から直す
 
 `arigatougoziamasu` のように `a` と `i` の順番を間違えたときは、Spaceを押してから `2` で「ありがとうございます」を選べます。
