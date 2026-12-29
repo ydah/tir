@@ -261,7 +261,8 @@ public struct Composition: Sendable {
         paths.insert(paths.remove(at: index), at: 0)
     }
 
-    private mutating func ranked(_ input: String, limit: Int = Self.pageSize) -> [Candidate] {
+    private mutating func ranked(_ input: String, context: String? = nil, limit: Int = Self.pageSize) -> [Candidate] {
+        let context = context ?? self.context
         let results = engine.candidates(input, context: context, limit: limit, lookups: &lookups)
         if results.isEmpty {
             return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
@@ -282,9 +283,10 @@ public struct Composition: Sendable {
 
     private mutating func refreshPreview(_ input: String, prefix: [Segment] = []) {
         let defersCandidates = !eagerPreviewCandidates && preferences.isEmpty && corrections.isEmpty
-        let results = ranked(input, limit: defersCandidates ? 1 : Self.pageSize)
+        let preceding = prefix.reduce(into: context) { $0 += $1.text }
+        let results = ranked(input, context: preceding, limit: defersCandidates ? 1 : Self.pageSize)
         paths = prefix.isEmpty ? results : promoted(Self.prepending(prefix, to: results))
-        if defersCandidates { previewSearch = (input, context, prefix) }
+        if defersCandidates { previewSearch = (input, preceding, prefix) }
     }
 
     private mutating func appendEnglishPunctuation(_ punctuation: String) -> Bool {
