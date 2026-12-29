@@ -21,11 +21,17 @@ test "$("$dev" convert arigatougoziamasu | sed -n '2p')" = "ありがとうご�
 if test -f Data/dictionary.bin; then
     "$dev" convert gohenshinarigatougozaimasu | grep -Fxq 'ご返信ありがとうございます'
     "$dev" convert gokakuninyoroshikuonegaishimasu | grep -Fxq 'ご確認よろしくお願いします'
+    "$dev" type --live kyouhaasakaratenkigayokattanodechikakunokouenmadeittekoushounitsuitehanashita \
+        '新しい校章を決めた。次の' | tail -n 1 | grep -q '交渉について話した$'
 fi
 "$dev" convert kyou | sed -n '2p' | grep -Eq '^[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日$'
 "$dev" convert ima | sed -n '2p' | grep -Eq '^[0-9]{2}:[0-9]{2}$'
 test "$("$dev" type kyouhagithubnipushshita)" = "きょうはGitHubにpushした
 今日はGitHubにpushした"
+keys=kyouhagithubnipushshita
+text=今日はGitHubにpushした
+test "$("$dev" type --live "$keys$keys$keys")" = "$text$text$text
+$text$text$text"
 "$dev" dump-lattice kyou | jq -e '.reading == "きょう" and .candidates[0].segments[0].text == "今日"' >/dev/null
 "$dev" learn rebuild Bench/examples.jsonl "$tmp/preferences.json"
 jq -e '.hashi["箸"] > 0 and .hashi["端"] == null' "$tmp/preferences.json" >/dev/null

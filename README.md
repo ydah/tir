@@ -27,6 +27,12 @@ swift run -c release tir-dev type kyouhagithubnipushshita
 今日はGitHubにpushした
 ```
 
+ライブ変換を試すには `type` の後に `--live` を付けます。1行目に入力中の表示、2行目にSpaceとEnterで確定した結果が出ます。
+
+```sh
+swift run -c release tir-dev type --live kyouhagithubnipushshita
+```
+
 ### 公開辞書を使う
 
 上の例は小さな内蔵辞書だけで試せます。もっと多くの言葉を変換するには、[Mozcの公開辞書](https://github.com/google/mozc/tree/master/src/data/dictionary_oss)をダウンロードして、tir用の辞書を作ります。
@@ -272,3 +278,10 @@ swift run -c release tir-dev learn rebuild Bench/examples.jsonl build/preference
 `--learn` を付けると、1件ずつ採点した後にその例から学習します。修正に必要な打鍵数は、上位9件からの選び直しを1打、候補にない場合は削除して打ち直す打数として見積もります。
 
 `learn rebuild` は読みと表記を含む学習結果を平文で出力します。既存のファイルには上書きしません。
+
+公開辞書を作ったら、`typing` で例文を1文字ずつ入力して正答数を、`latency` で1打ごとの処理時間を確認できます。`--live` を外すと通常入力と比較できます。
+
+```sh
+swift run -c release tir-dev typing --live Bench/Mixed/regression.jsonl
+swift run -c release tir-dev latency --live kyouhagithubnipushshita
+```

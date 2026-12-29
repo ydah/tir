@@ -7,7 +7,7 @@ public enum Benchmark {
         let expected_output: [String]
     }
 
-    public static func typing(files: [URL], engine: Engine) throws -> TypingScore {
+    public static func typing(files: [URL], engine: Engine, live: Bool = false) throws -> TypingScore {
         var score = TypingScore()
         for file in files {
             let rows = try Data(contentsOf: file).split(separator: 10)
@@ -18,7 +18,8 @@ public enum Benchmark {
                       !item.expected_output.isEmpty, !item.expected_output.contains("") else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
-                score.add(keys: item.input, context: item.context_text, answers: item.expected_output, engine: engine)
+                score.add(keys: item.input, context: item.context_text, answers: item.expected_output,
+                          engine: engine, live: live)
             }
         }
         return score

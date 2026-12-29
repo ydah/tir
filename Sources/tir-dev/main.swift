@@ -6,10 +6,10 @@ import TirNeural
 private let usage = """
 tir-dev probe ASCII
 tir-dev convert KEYS [CONTEXT]
-tir-dev type KEYS [CONTEXT]
+tir-dev type [--live] KEYS [CONTEXT]
 tir-dev bench [DIRECTORY]
-tir-dev typing EXAMPLES.jsonl ...
-tir-dev latency [KEYS [CONTEXT]]
+tir-dev typing [--live] EXAMPLES.jsonl ...
+tir-dev latency [--live] [KEYS [CONTEXT]]
 tir-dev dict build [SOURCE [OUTPUT]]
 tir-dev dump-lattice KEYS [CONTEXT]
 tir-dev replay EXAMPLES.jsonl [--learn]
@@ -17,7 +17,6 @@ tir-dev learn rebuild EXAMPLES.jsonl OUTPUT.json
 
 Set TIR_DICTIONARY and TIR_USER_DICTIONARY to override the dictionary files.
 """
-private let args = Array(CommandLine.arguments.dropFirst())
 private let environment = ProcessInfo.processInfo.environment
 private func file(_ name: String) -> URL { URL(filePath: name) }
 
@@ -35,17 +34,17 @@ private struct Dump: Encodable {
     let candidates: [Candidate]
 }
 
-private func latency(_ engine: Engine, keys: String, context: String) throws {
+private func latency(_ engine: Engine, keys: String, context: String, live: Bool) throws {
     guard !keys.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
     var samples = [Double]()
     var cpuNanoseconds: UInt64 = 0
     for _ in 0..<20 {
-        var composition = Composition(engine: engine)
+        var composition = Composition(engine: engine, live: live)
         composition.context = context
         let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         for key in keys {
             let start = ContinuousClock.now
-            let commit = composition.handle(.text(String(key)))
+            let commit = composition.replayKey(key)
             let text = composition.marked
             let elapsed = (ContinuousClock.now - start).components
             guard commit != nil, !text.isEmpty else { throw CocoaError(.executableRuntimeMismatch) }
@@ -61,7 +60,10 @@ private func latency(_ engine: Engine, keys: String, context: String) throws {
 }
 
 private func run() throws {
+    var args = Array(CommandLine.arguments.dropFirst())
     let command = args.first
+    let live = ["type", "typing", "latency"].contains(command ?? "") && args.dropFirst().first == "--live"
+    if live { args.remove(at: 1) }
     if command == "dict", args.count >= 2, args[1] == "build", args.count <= 4 {
         let directory = file(args.count >= 3 ? args[2] : "Data/mozc")
         let output = file(args.count == 4 ? args[3] : "Data/dictionary.bin")
@@ -85,19 +87,20 @@ private func run() throws {
         state.restore(args[1])
         for choice in state.choices { print(choice) }
     case "type" where (2...3).contains(args.count):
-        var state = Composition(engine: engine)
+        var state = Composition(engine: engine, live: live)
         state.context = context
-        for key in args[1] { _ = state.handle(.text(String(key))) }
-        print(state.marked)
-        let prefix = state.handle(.space) ?? ""
+        var prefix = ""
+        for key in args[1] { prefix += state.replayKey(key) ?? "" }
+        print(prefix + state.marked)
+        prefix += state.handle(.space) ?? ""
         print(prefix + (state.handle(.enter) ?? ""))
     case "typing" where args.count >= 2:
-        let score = try Benchmark.typing(files: args.dropFirst().map(file), engine: engine)
+        let score = try Benchmark.typing(files: args.dropFirst().map(file), engine: engine, live: live)
         print(String(decoding: try encoder.encode(score), as: UTF8.self))
     case "bench" where args.count <= 2:
         print(try Benchmark.run(directory: file(args.count == 2 ? args[1] : "Bench"), engine: engine))
     case "latency" where args.count <= 3:
-        try latency(engine, keys: args.count >= 2 ? args[1] : "kyouhagithubnipushshita", context: context)
+        try latency(engine, keys: args.count >= 2 ? args[1] : "kyouhagithubnipushshita", context: context, live: live)
     case "dump-lattice" where (2...3).contains(args.count):
         let input = args[1]
         let dump = Dump(raw: input, reading: engine.reading(input), lattice: engine.lattice(input, context: context),

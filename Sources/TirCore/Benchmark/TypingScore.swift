@@ -1,5 +1,14 @@
 import Foundation
 
+extension Composition {
+    package mutating func replayKey(_ key: Character) -> String? {
+        let committed = handle(.text(String(key)))
+        // InputController uses the latest automatic commit as context for the remaining keys.
+        if let committed, !committed.isEmpty { context = String(committed.suffix(48)) }
+        return committed
+    }
+}
+
 public struct TypingScore: Encodable {
     public private(set) var count = 0
     public private(set) var correct = 0
@@ -10,12 +19,12 @@ public struct TypingScore: Encodable {
 
     public init() {}
 
-    package mutating func add(keys: String, context: String, answers: [String], engine: Engine) {
-        var session = Composition(engine: engine)
+    package mutating func add(keys: String, context: String, answers: [String], engine: Engine, live: Bool) {
+        var session = Composition(engine: engine, live: live)
         session.context = context
         var prefix = ""
         for key in keys {
-            guard let text = session.handle(.text(String(key))) else { unhandled += 1; continue }
+            guard let text = session.replayKey(key) else { unhandled += 1; continue }
             prefix += text
         }
         if let text = session.handle(.space) { prefix += text } else { unhandled += 1 }
