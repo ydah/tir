@@ -9,10 +9,10 @@ struct Romaji: Sendable {
     private let rules: [Node]
     let prefixes: Set<String>
 
-    init(tsv: String? = nil) {
+    init(tsv: String) {
         var table = [Node()]
         var prefixes = Set<String>()
-        for row in (tsv ?? Self.defaults).split(whereSeparator: \.isNewline) {
+        for row in tsv.split(whereSeparator: \.isNewline) {
             let fields = row.split(separator: "\t")
             guard fields.count >= 2 else { continue }
             let key = String(fields[0])
@@ -34,7 +34,36 @@ struct Romaji: Sendable {
         self.prefixes = prefixes
     }
 
-    static let standard = Romaji()
+    static let englishBoundary = Romaji(tsv: defaults)
+    static let standard: Romaji = {
+        var rows = defaults + "\n" + """
+        fya\tふゃ
+        fyu\tふゅ
+        fyo\tふょ
+        xwa\tゎ
+        lwa\tゎ
+        xka\tヵ
+        lka\tヵ
+        xke\tヶ
+        lke\tヶ
+        """
+        for (prefix, base) in [("th", "て"), ("dh", "で"), ("vy", "ゔ")] {
+            for (vowel, kana) in zip("aiueo", "ゃぃゅぇょ") {
+                rows += "\n\(prefix)\(vowel)\t\(base)\(kana)"
+            }
+        }
+        for (prefix, base) in [
+            ("ts", "つ"), ("wh", "う"), ("tw", "と"), ("dw", "ど"),
+            ("kw", "く"), ("gw", "ぐ"), ("sw", "す"), ("zw", "ず")
+        ] {
+            for (vowel, kana) in zip("aiueo", "ぁぃぅぇぉ") {
+                if prefix == "ts", vowel == "u" { continue }
+                let suffix = prefix == "wh" && vowel == "u" ? "" : String(kana)
+                rows += "\n\(prefix)\(vowel)\t\(base)\(suffix)"
+            }
+        }
+        return Romaji(tsv: rows)
+    }()
 
     func step(_ keys: [Character], at i: Int, final: Bool) -> (String, Int) {
         let c = keys[i]

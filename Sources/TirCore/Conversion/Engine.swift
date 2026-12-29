@@ -1056,7 +1056,7 @@ public struct Engine: Converter {
     private static func continuesKana(_ key: String, at start: Int, end: Int, in keys: [Character]) -> Bool {
         guard end < keys.count, let offset = Self.romajiEnglish.pending[key] else { return false }
         // Use the same boundary rules with and without a dictionary.
-        let (kana, _) = Romaji.standard.step(keys, at: start + offset, final: true)
+        let (kana, _) = Romaji.englishBoundary.step(keys, at: start + offset, final: true)
         return !kana.utf8.allSatisfy { $0 < 128 }
     }
 
@@ -1069,7 +1069,7 @@ public struct Engine: Converter {
             let keys = Array(key)
             var i = 0
             while i < keys.count {
-                let (kana, count) = Romaji.standard.step(keys, at: i, final: true)
+                let (kana, count) = Romaji.englishBoundary.step(keys, at: i, final: true)
                 if kana.utf8.allSatisfy({ $0 < 128 }) { break }
                 i += count
             }
