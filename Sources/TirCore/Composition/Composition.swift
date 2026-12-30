@@ -746,16 +746,20 @@ public struct Composition: Sendable {
                 }
                 if let heldPreview, let first = paths.first {
                     let index = paths.firstIndex { $0.text == heldPreview.text }
-                    let rawFallback = first.segments == [Segment(raw: raw, text: raw)]
+                    let literalCandidate = index != 0 && first.segments == [Segment(raw: raw, text: raw)]
                         && !heldPreview.text.allSatisfy(\.isASCII)
-                    if englishPunctuation || rawFallback,
+                    let keepLiteralWord = literalCandidate && !englishPunctuation
+                        && engine.hasLiteralWord(raw, cost: first.cost, lookups: &lookups)
+                    if englishPunctuation || (literalCandidate && !keepLiteralWord),
                        (preferences[raw]?[first.text] ?? 0) <= 0,
                        !first.segments.contains(where: { (preferences[$0.raw]?[$0.text] ?? 0) > 0 }),
                        !corrections.contains(where: { $0.raw == raw && $0.text == first.text }) {
                         let retained = index.map { paths.remove(at: $0) } ?? heldPreview
                         paths.insert(retained, at: 0)
-                    } else if deferred == nil, index == nil {
-                        paths.insert(heldPreview, at: min(paths.count, Self.pageSize - 1))
+                    } else if (deferred == nil && index == nil) ||
+                                (keepLiteralWord && (index ?? Self.pageSize) >= Self.pageSize) {
+                        let retained = index.map { paths.remove(at: $0) } ?? heldPreview
+                        paths.insert(retained, at: min(paths.count, Self.pageSize - 1))
                         paths = promoted(paths)
                     }
                 }

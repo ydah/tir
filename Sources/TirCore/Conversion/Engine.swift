@@ -166,6 +166,17 @@ public struct Engine: Converter {
             && user[segment.raw.lowercased().kana(offset: -96)]?.contains(kana) != true
     }
 
+    func hasLiteralWord(_ input: String, cost: Int, lookups: inout Mozc.Lookups?) -> Bool {
+        if registeredWords(for: input).contains(input) { return true }
+        guard let dictionary, input.utf8.contains(where: { $0 >= 128 }) else { return false }
+        let kana = reading(input)
+        let matches = lookups?.words(kana, in: dictionary) ?? dictionary.words(kana)
+        return dictionary.withConnectionMatrix { matrix, width in
+            let costs = ConnectionCosts(matrix: matrix, width: width)
+            return matches.words.contains { $0.text == input && costs.standalone($0) <= cost }
+        }
+    }
+
     static func isPreviewEnglishWord(_ input: Substring) -> Bool {
         let keys = input.lowercased()
         return englishWords[keys] != nil || englishPrefixes.contains(keys)
