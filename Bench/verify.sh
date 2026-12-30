@@ -15,16 +15,26 @@ test "$("$dev" type kinnyuu)" = "きんゆう
 金融"
 test "$("$dev" type 3.14desu)" = "3.14です
 3.14です"
+test "$("$dev" type --live z.)" = "…
+…"
 test "$("$dev" convert 1234567 | sed -n '2p')" = "1,234,567"
 test "$("$dev" convert 2026-12-30 | sed -n '2p')" = "2026年12月30日"
+test "$("$dev" convert yajirushi | sed -n '2p')" = "→"
 test "$("$dev" convert arigatougoziamasu | sed -n '2p')" = "ありがとうございます"
+test "$("$dev" convert ohayougozaimasy | sed -n '2p')" = "おはようございます"
 if test -f Data/dictionary.bin; then
+    test "$("$dev" type --live machijikan)" = "待ち時間
+待ち時間"
+    test "$("$dev" type --live kazewosugunaosu)" = "風邪をすぐ治す
+風邪をすぐ治す"
     "$dev" convert gohenshinarigatougozaimasu | grep -Fxq 'ご返信ありがとうございます'
     "$dev" convert gokakuninyoroshikuonegaishimasu | grep -Fxq 'ご確認よろしくお願いします'
     "$dev" type --live kyouhaasakaratenkigayokattanodechikakunokouenmadeittekoushounitsuitehanashita \
         '新しい校章を決めた。次の' | tail -n 1 | grep -q '交渉について話した$'
 fi
-"$dev" convert kyou | sed -n '2p' | grep -Eq '^[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日$'
+for keys in kyou raishuunokinyoubi; do
+    "$dev" convert "$keys" | sed -n '2p' | grep -Eq '^[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日$'
+done
 "$dev" convert ima | sed -n '2p' | grep -Eq '^[0-9]{2}:[0-9]{2}$'
 test "$("$dev" type kyouhagithubnipushshita)" = "きょうはGitHubにpushした
 今日はGitHubにpushした"

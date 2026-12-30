@@ -2,6 +2,21 @@ import Foundation
 import Testing
 import TirCore
 
+@Test(arguments: [64, 65])
+func longLiveChoicesMatchFullSearch(length: Int) {
+    let engine = Engine()
+    let suffix = "hashi"
+    let input = String(repeating: "あ", count: length - suffix.count) + suffix
+    let expected = engine.candidates(input)
+    var session = Composition(engine: engine, live: true, autoCommit: false)
+    session.handle(.text(input))
+    #expect(session.marked == expected.first?.text)
+    #expect(session.candidates == expected)
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.count > 1)
+    #expect(session.choices == expected.map(\.text))
+}
+
 @Test(arguments: [Key.space, .up, .down], [false, true])
 func openingLiveChoicesReconsidersUncommittedInput(key: Key, rerankedPreview: Bool) {
     var session = Composition(engine: Engine(), live: true)
