@@ -34,6 +34,33 @@ func openingLiveChoicesReconsidersUncommittedInput(key: Key, rerankedPreview: Bo
     #expect(session.handle(.enter) == "Swiftで開発")
 }
 
+@Test(arguments: [false, true], [false, true])
+func rerankingKeepsOrdinaryLiveChoices(reordered: Bool, eager: Bool) {
+    var normal = Composition(engine: Engine(), live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    normal.context = "この前は"
+    for character in "hashihashihashi" { normal.handle(.text(String(character))) }
+
+    var reranked = normal
+    let paths = normal.candidates
+    let bonuses = ["箸橋橋": 1000, "橋橋箸": 800]
+    let offers = if reordered {
+        paths.map { Candidate(segments: $0.segments, cost: $0.cost - bonuses[$0.text, default: 0]) }
+            .sorted { $0.cost < $1.cost }
+    } else {
+        paths
+    }
+    if reordered { #expect(offers.first?.text == "箸橋橋") }
+    reranked.offer(offers, generation: reranked.generation, rerankingPreview: true)
+
+    let marked = reordered ? "橋橋箸" : "橋橋橋"
+    #expect(reranked.marked == marked)
+    #expect(normal.handle(.space) == "")
+    #expect(normal.choices.contains("箸橋橋"))
+    #expect(reranked.handle(.space) == "")
+    #expect(reranked.choices.first == marked)
+    #expect(reranked.choices.sorted() == normal.choices.sorted())
+}
+
 @Test(arguments: [Key.space, .up, .down], [
     ("amegayamimashita", "あめがやみました", "雨がやみました"),
     ("はしをかける", "はしをかける", "橋をかける"),
