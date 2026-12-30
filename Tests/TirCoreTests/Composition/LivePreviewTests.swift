@@ -837,3 +837,14 @@ func livePreviewKeepsAContextualWordAcrossQuestionAndExclamationMarks(marks: Str
     for key in "kata" + marks { #expect(session.handle(.text(String(key))) == "") }
     #expect(session.handle(.enter) == "方" + marks)
 }
+
+@Test func longRunsOfFullwidthMarksStillCommitInChunks() throws {
+    let engine = try previewEngine("かた\t0\t0\t500\t型\n")
+    let marks = String(repeating: "？！", count: 160)
+    for (input, expected) in [(marks, marks), ("kata" + marks, "型" + marks)] {
+        var session = Composition(engine: engine, live: true)
+        let prefix = input.compactMap { session.handle(.text(String($0))) }.joined()
+        #expect(!prefix.isEmpty)
+        #expect(prefix + (session.handle(.enter) ?? "") == expected)
+    }
+}
