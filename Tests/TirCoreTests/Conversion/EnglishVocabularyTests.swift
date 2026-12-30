@@ -131,6 +131,41 @@ func pastProductSentenceKeepsYesterdayReading(period: String) throws {
     #expect(session.handle(.enter) == expected)
 }
 
+@Test(arguments: [false, true])
+func pastNarrativeKeepsYesterdayWithPunctuation(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    きのう\t0\t0\t300\t機能
+    きのう\t0\t0\t500\t昨日
+    は\t0\t0\t100\tは
+    やすみ\t0\t0\t300\t休み
+    だった\t0\t0\t100\tだった
+    じどうで\t0\t0\t300\t自動で
+    ついかされた\t0\t0\t300\t追加された
+    きょう\t0\t0\t300\t今日
+    つかう\t0\t0\t300\t使う
+    """)
+    for (keys, expected) in [
+        ("kinouhayasumidatta", "昨日は休みだった"),
+        ("kinouhayasumidatta?", "昨日は休みだった?"),
+        ("kinouhayasumidatta!", "昨日は休みだった!"),
+        ("kinouhayasumidatta！？", "昨日は休みだった！？"),
+        ("kinouhayasumidatta,", "昨日は休みだった、"),
+        ("kinouhayasumidatta、?!", "昨日は休みだった、?!"),
+        ("kinouhayasumidatta?kyouhatsukau", "昨日は休みだった?今日は使う"),
+        ("kinouhajidoudetsuikasareta,kyouhatsukau", "機能は自動で追加された、今日は使う"),
+        ("kinouhatsuikasareta?", "機能は追加された?"),
+    ] {
+        #expect(engine.candidates(keys).first?.text == expected, "\(keys)")
+        var session = Composition(engine: engine, live: true)
+        for key in keys {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == expected, "\(keys)")
+        #expect(session.handle(.enter) == expected, "\(keys)")
+    }
+}
+
 @Test(arguments: ["GitHubActionswotsukau()", "GitHubActionswotsukau.yml", "GitLabnotion",
                   "GitHubActionswotsukau.ReactNativewotsukau.yml",
                   "GitHubActionswotsukau.ReactNativewotsukau()",
