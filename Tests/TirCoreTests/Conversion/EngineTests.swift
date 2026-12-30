@@ -49,6 +49,35 @@ import TirCore
     #expect(engine.candidates("2026/12/29").contains { $0.text == "2026年12月29日" })
 }
 
+@Test func configuredEngineRecoversFromBrokenDictionaryFiles() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let dictionary = root.appending(path: "dictionary.bin")
+    let user = root.appending(path: "user.tsv")
+    let registration = "fruittest\t林檎検査\n"
+    try "てすと\t0\t0\t-5000\t検査辞書\n".write(
+        to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: dictionary)
+    try registration.write(to: user, atomically: true, encoding: .utf8)
+
+    let custom = Engine.configured(directory: root)
+    #expect(custom.candidates("tesuto").contains { $0.text == "検査辞書" })
+    #expect(custom.candidates("fruittest").first?.text == "林檎検査")
+
+    try (registration + "malformed\n").write(to: user, atomically: true, encoding: .utf8)
+    let withoutUser = Engine.configured(directory: root)
+    #expect(withoutUser.candidates("tesuto").contains { $0.text == "検査辞書" })
+    #expect(!withoutUser.candidates("fruittest").contains { $0.text == "林檎検査" })
+    #expect(throws: CocoaError.self) { try Engine(dictionary: dictionary, userDictionary: user) }
+
+    try registration.write(to: user, atomically: true, encoding: .utf8)
+    try Data("TIR1".utf8).write(to: dictionary, options: .atomic)
+    let withoutCustom = Engine.configured(directory: root)
+    #expect(withoutCustom.candidates("kyou").contains { $0.text == "今日" })
+    #expect(withoutCustom.candidates("fruittest").first?.text == "林檎検査")
+}
+
 @Test func dictionaryLookupAndConnections() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
