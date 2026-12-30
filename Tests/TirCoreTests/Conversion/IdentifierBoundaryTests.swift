@@ -61,9 +61,10 @@ func keepsFunctionCallsLiteral(eager: Bool, idleSearch: Bool) throws {
     を\t0\t0\t100\tを
     よむ\t0\t0\t100\t読む
     つかう\t0\t0\t100\t使う
-    """, userWords: "githubactions\t登録語\n")
+    """, userWords: "githubactions\t登録語\nmy_term\t登録語\n")
     #expect(engine.candidates("githubactions").first?.text == "登録語")
     for raw in ["hello()", "hello(key)", "app.status(key)", "AWSwotsukau.yomu()", "githubactionswotsukau()",
+                "my_termwoyomu()",
                 "User-ID(x)", "read-me(a)", "user_id(123)", "get2(key)", "next.js()", "fetchData(key)",
                 #"print("hello")"#, #"print(")x(")"#, #"print("a\"b")"#, "source.get(2).toString()", "x.map(f).join()"] {
         let candidates = engine.candidates(raw)
@@ -91,10 +92,20 @@ func keepsFunctionCallsLiteral(eager: Bool, idleSearch: Bool) throws {
     こんにちは\t0\t0\t100\tこんにちは
     ほん\t0\t0\t100\t本
     を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
     よんだ\t0\t0\t100\t読んだ
     あした\t0\t0\t100\t明日
-    """)
+    わたし\t0\t0\t100\t私
+    は\t0\t0\t100\tは
+    といった\t0\t0\t100\tといった
+    """, userWords: "my_term\t登録語\n")
     for (raw, expected) in [("kao(kakko)", "顔(カッコ)"), ("konnichiha(hello)", "こんにちは(Hello)"),
+                            (#"konnichiha("hello")"#, #"こんにちは("Hello")"#),
+                            (#"kao("(kakko)")"#, #"顔("(カッコ)")"#),
+                            ("kao((ashita))", "顔((明日))"),
+                            (#"watashiha("hello")toitta"#, #"私は("Hello")といった"#),
+                            (#"honwoyonda("hello")"#, #"本を読んだ("Hello")"#),
+                            ("my_termwoyomu(ashita)", "登録語を読む(明日)"),
                             ("konnichiha(こんにちは)", "こんにちは(こんにちは)"),
                             ("honwoyonda.(ashita)", "本を読んだ。(明日)"),
                             ("hello()woyonda", "hello()を読んだ"), ("app.status(key)をyonda", "app.status(key)を読んだ")] {
@@ -111,10 +122,14 @@ func convertsFollowingParticlesAfterQuotedAndChainedCalls(idleSearch: Bool) thro
     let engine = try previewEngine("""
     を\t0\t0\t100\tを
     よむ\t0\t0\t100\t読む
+    るん\t0\t0\t100\tルン
+    まいん\t0\t0\t100\tマイン
     """)
     for call in [#"print("(")"#, #"print(")")"#, #"print("a(c)b")"#, #"print("a\")(b")"#,
                  "print('(')", #"print("日本語")"#, #"app.read("hello").value()"#,
-                 #"load(config.get(")")).read()"#, "print(1).toString()"] {
+                 #"load(config.get(")")).read()"#, "print(1).toString()",
+                 #"main("hello")"#, #"main("a\")b")"#, "print(hello)", "foo(bar())", "foo(1).bar(2)",
+                 "foo(x, y)", "run(command)"] {
         let raw = call + "woyomu"
         let expected = call + "を読む"
         #expect(engine.reading(raw) == call + "をよむ", Comment(rawValue: raw))
