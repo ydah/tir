@@ -51,6 +51,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, sender is IMKTextInput, Thread.isMainThread else { return false }
+        let (keys, choosing) = MainActor.assumeIsolated { (Self.settings.keys ?? [:], !state.lazyChoices.isEmpty) }
+        let action = Action.parse(event, keys: keys, choosing: choosing)
         return MainActor.assumeIsolated {
             guard let client = client() else { return false }
             cancelPending()
@@ -64,8 +66,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
                 panel.hide()
                 return false
             }
-            guard let action = Action.parse(event, keys: Self.settings.keys ?? [:], choosing: !state.lazyChoices.isEmpty)
-            else { return false }
+            guard let action else { return false }
             switch action {
             case .input(let key): return input(key, client)
             case .undo:
