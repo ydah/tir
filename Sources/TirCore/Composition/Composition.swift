@@ -1013,6 +1013,7 @@ public struct Composition: Sendable {
         guard exact.isEmpty, raw.count <= Engine.conversionLimit, reading.contains("じ"), let first = paths.first,
               !raw.reversed().drop(while: { ".,。、！？!?".contains($0) }).contains(".") else { return exact }
         func clocks(_ kana: String) -> [String] {
+            guard Self.hasSpokenClockPrefix(kana) else { return [] }
             for marker in kana.matches(of: /じ|はん|[ふぷ]ん/).reversed() {
                 let end = marker.range.upperBound
                 let times = Self.clockChoices(String(kana[..<end]))

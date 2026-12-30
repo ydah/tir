@@ -19,6 +19,16 @@ extension Composition {
         return offsets
     }()
 
+    private static let hourReadings = Engine.dateNumbers.filter { !$0.key.isEmpty && $0.value <= 23 }
+        .merging(["れい": 0, "ぜろ": 0]) { existing, _ in existing }
+    private static let spokenClockPrefixes = Dictionary(grouping: hourReadings.keys.map { $0 + "じ" }
+        + ["ごぜん", "ごご"]) { $0.first! }
+
+    static func hasSpokenClockPrefix(_ reading: String) -> Bool {
+        guard let first = reading.first, let prefixes = spokenClockPrefixes[first] else { return false }
+        return prefixes.contains { reading.hasPrefix($0) }
+    }
+
     private static let minuteReadings: [String: Int] = {
         let units = ["いっぷん": 1, "にふん": 2, "さんぷん": 3, "よんぷん": 4, "ごふん": 5,
                      "ろっぷん": 6, "ななふん": 7, "はっぷん": 8, "はちふん": 8, "きゅうふん": 9]
@@ -42,8 +52,8 @@ extension Composition {
               let match = reading.wholeMatch(of: /(ごぜん|ごご)?(.+?)じ(?!ゅ)(.*)/) else { return [] }
         let (_, period, hours, minutes) = match.output
         guard period != nil || !minutes.isEmpty,
-              let hour = ["れい", "ぜろ"].contains(hours) ? 0 : Engine.dateNumbers[String(hours)],
-              hour <= (period == nil ? 23 : 12), let minute = minuteReadings[String(minutes)] else { return [] }
+              let hour = hourReadings[String(hours)],
+              period == nil || hour <= 12, let minute = minuteReadings[String(minutes)] else { return [] }
         let prefix = period.map { $0 == "ごぜん" ? "午前" : "午後" } ?? ""
         let suffix = minutes.isEmpty ? "" : minutes == "はん" ? "半" : "\(minute)分"
         let text = "\(prefix)\(hour)時\(suffix)"
