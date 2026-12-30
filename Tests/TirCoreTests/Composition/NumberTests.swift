@@ -68,6 +68,25 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
     }
 }
 
+@Test(arguments: [false, true])
+func numericTimesKeepJapanesePreviewBeforeLastVowel(idle: Bool) throws {
+    let engine = try previewEngine("""
+    を	0	0	100	を
+    きじゅん	0	0	100	基準
+    に	0	0	100	に
+    す	0	0	100	す
+    する	0	0	100	する
+    """)
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: idle)
+    for (keys, expected) in [("8:05wokijunnisu", "8:05を基準にす"), ("r", "8:05を基準にすr"), ("u", "8:05を基準にする")] {
+        for key in keys {
+            session.handle(.text(String(key)))
+            if idle { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == expected)
+    }
+}
+
 @Test func numericTimesDoNotSplitLiteralTokens() {
     let engine = Engine()
     for raw in ["8:05", "12:00:10kara", "24:00ni", "9:65made", "1:200ni", "1:3ni", "１２:３０ni",
