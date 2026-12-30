@@ -40,6 +40,24 @@ import TirCore
     #expect(try key(8, "c", .control, ["ctrl+c":"f10"]) == .input(.function(10)))
 }
 
+@Test @MainActor func candidateShortcutsOnlyNavigateAnOpenList() throws {
+    let shortcuts: [(UInt16, String, String, NSEvent.ModifierFlags, Key)] = [
+        (49, " ", " ", .shift, .up),
+        (35, "\u{10}", "p", .control, .up),
+        (45, "\u{0e}", "n", .control, .down),
+    ]
+    let keys = ["shift+space": "f6", "ctrl+p": "f6", "ctrl+n": "f6"]
+    for (code, text, name, flags, move) in shortcuts {
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: name,
+            isARepeat: false, keyCode: code))
+        #expect(Action.parse(event, keys: [:]) == nil)
+        #expect(Action.parse(event, keys: [:], choosing: true) == .input(move))
+        #expect(Action.parse(event, keys: keys, choosing: true) == .input(.function(6)))
+        #expect(Action.parse(event, keys: keys) == .input(.function(6)))
+    }
+}
+
 @Test func dictionaryIsUsedWhenNeuralScoringHasNoContext() async {
     let candidates = Engine().candidates("kyou")
     let actual = await Reranker.shared.rank(candidates, context: "")

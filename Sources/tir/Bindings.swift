@@ -26,12 +26,16 @@ enum Action: Equatable {
         97: "f6", 98: "f7", 100: "f8", 101: "f9", 109: "f10",
     ]
 
-    static func parse(_ event: NSEvent, keys: [String: String]) -> Action? {
+    static func parse(_ event: NSEvent, keys: [String: String], choosing: Bool = false) -> Action? {
         let flags = event.modifierFlags
         guard event.type == .keyDown, flags.intersection([.command, .option]).isEmpty else { return nil }
         let name = names[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() ?? ""
         let chord = (flags.contains(.control) ? "ctrl+" : "") + (flags.contains(.shift) ? "shift+" : "") + name
         if let mapping = keys[chord] { return defaults[mapping] }
+        if choosing {
+            if chord == "shift+space" || chord == "ctrl+p" { return .input(.up) }
+            if chord == "ctrl+n" { return .input(.down) }
+        }
         if let action = defaults[chord] { return action }
         guard !flags.contains(.control), let value = event.characters, Probe.accepts(value) else { return nil }
         return .input(.text(value))
