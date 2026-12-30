@@ -281,6 +281,62 @@ func liveChoicesKeepEnglishPunctuationUnlessAnExplicitChoiceWins(
     }
 }
 
+@Test(arguments: [
+    ("github,", "GitHub,", "GitHub、", true),
+    ("kyouhagithub.", "今日はGitHub.", "今日はGitHub。", false),
+    ("README.mdwoyomu(x).", "README.mdwoyomu(x).", "README.mdwoyomu(x)。", true),
+])
+func idleOffersKeepLiveEnglishPunctuation(keys: String, marked: String, alternate: String, commitsOnSpace: Bool) {
+    let engine = Engine()
+    var session = Composition(engine: engine, live: true)
+    for character in keys { session.handle(.text(String(character))) }
+    #expect(session.marked == marked)
+
+    let generation = session.generation
+    let offers = engine.candidates(keys, limit: Composition.searchLimit)
+    #expect(offers.first?.text == alternate)
+    session.offer(offers, generation: generation)
+    #expect(session.marked == marked)
+
+    var direct = session
+    #expect(direct.handle(.enter) == marked)
+    var f10 = session
+    f10.handle(.function(10))
+    #expect(f10.handle(.enter) == keys)
+
+    var space = session
+    #expect(space.handle(.space) == (commitsOnSpace ? marked + " " : ""))
+    #expect(space.choices.first == (commitsOnSpace ? nil : marked))
+
+    session.handle(.down)
+    #expect(session.choices.first == marked)
+    #expect(session.choices.contains(alternate))
+    #expect(Set(offers.map(\.text)).isSubset(of: Set(session.choices)))
+    let choices = session.choices
+    session.offer(offers, generation: generation)
+    #expect(session.choices == choices)
+    session.handle(.escape)
+    #expect(session.marked == marked)
+}
+
+@Test(arguments: [false, true])
+func idleOffersHonorLearnedAndRegisteredPunctuation(registered: Bool) throws {
+    let keys = "12github."
+    let preferred = registered ? "登録したサービス。" : "12GitHub。"
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { if registered { try? FileManager.default.removeItem(at: file) } }
+    if registered { try "\(keys)\t\(preferred)\n".write(to: file, atomically: true, encoding: .utf8) }
+    let engine = try Engine(dictionary: nil, userDictionary: registered ? file : nil)
+    var session = Composition(engine: engine, live: true)
+    for character in keys { session.handle(.text(String(character))) }
+    #expect(session.marked == "12GitHub.")
+
+    if !registered { session.preferences = [keys: [preferred: 800]] }
+    session.offer(engine.candidates(keys, limit: Composition.searchLimit), generation: session.generation)
+    #expect(session.marked == preferred)
+    #expect(session.handle(.enter) == preferred)
+}
+
 @Test func liveConversionKeepsJapaneseWordsAcrossAnEnglishPrefix() throws {
     let engine = try previewEngine("""
     ま\t0\t0\t500\t間
