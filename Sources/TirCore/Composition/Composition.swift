@@ -151,16 +151,23 @@ public struct Composition: Sendable {
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
         }
-        if word + 1 < boundary, parts[word + 1].text.count == 1,
-           let particle = parts[word + 1].text.first, Usage.modifierParticles.contains(particle),
-           let choices = Usage.byReading[engine.reading(parts[word].raw)]?.filter({
-               $0.right[particle] != nil && $0.text != parts[word].text
+        // The verb can change the modifier's spelling even when the noun is already stable.
+        let clueWord = if word + 1 == boundary, word >= 2, Engine.isParticle(parts[word - 1].text),
+                          Usage.modifiers.contains(engine.reading(parts[word].raw)) {
+            word - 2
+        } else {
+            word
+        }
+        if clueWord + 1 < boundary, parts[clueWord + 1].text.count == 1,
+           let particle = parts[clueWord + 1].text.first, Usage.modifierParticles.contains(particle),
+           let choices = Usage.byReading[engine.reading(parts[clueWord].raw)]?.filter({
+               $0.right[particle] != nil && (clueWord != word || $0.text != parts[clueWord].text)
            }), !choices.isEmpty {
-            let tail = engine.reading(parts[(word + 2)...].map(\.raw).joined(), final: false)
+            let tail = engine.reading(parts[(clueWord + 2)...].map(\.raw).joined(), final: false)
             let remainder = tail.reversed().prefix { $0.isASCII && $0.isLetter }
             if remainder.isEmpty || engine.isIncompleteMora(String(remainder.reversed())),
                Usage.hasPendingRightClue(tail.dropLast(remainder.count), particle: particle, choices: choices) {
-                return word
+                return max(stableCount, clueWord)
             }
         }
         if deferred?.changedBoundaries != true {
