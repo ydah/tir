@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import TirCore
 
-func previewEngine(_ rows: String, connections: String = "1\n0\n") throws -> Engine {
+func previewEngine(_ rows: String, connections: String = "1\n0\n", userWords: String? = nil) throws -> Engine {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -10,7 +10,9 @@ func previewEngine(_ rows: String, connections: String = "1\n0\n") throws -> Eng
     try connections.write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     let dictionary = directory.appending(path: "dictionary.bin")
     try Engine.buildDictionary(from: directory, to: dictionary)
-    return try Engine(dictionary: dictionary, userDictionary: nil)
+    let userDictionary = directory.appending(path: "user.tsv")
+    try userWords?.write(to: userDictionary, atomically: true, encoding: .utf8)
+    return try Engine(dictionary: dictionary, userDictionary: userWords == nil ? nil : userDictionary)
 }
 
 @Test func livePreviewKeepsUnfinishedWordsEditable() throws {
@@ -482,4 +484,66 @@ func idlePreviewKeepsTheEstablishedReadingBeforeACompleteMora(prefersOffer: Bool
     ], cost: current.cost - 1)
     session.offer([split, current], generation: session.generation)
     #expect(session.handle(.enter) == "カレーにしよう")
+}
+
+@Test(arguments: [false, true])
+func livePreviewKeepsDoubledNasalWordsEditable(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    い\t0\t0\t100\tい
+    ね\t0\t0\t100\tね
+    ねん\t0\t0\t100\tねん
+    いんねん\t0\t0\t100\t因縁
+    き\t0\t0\t100\tき
+    ぬ\t0\t0\t100\tぬ
+    きんうん\t0\t0\t100\t金運
+    おん\t0\t0\t580\t音
+    おんな\t0\t0\t4073\t女
+    おんなのこ\t0\t0\t100\t女の子
+    な\t0\t0\t100\tな
+    の\t0\t0\t100\tの
+    こ\t0\t0\t100\t子
+    """, userWords: "てすと\t試験登録\n")
+    for (input, expected) in [("innen", "因縁"), ("onnanoko", "女の子"), ("kinnun", "金運")] {
+        #expect(engine.candidates(input).first?.text == expected, "\(input)")
+        var session = Composition(engine: engine, live: true)
+        session.preferences = ["tesuto": ["試験登録": 800]]
+        for key in input {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch {
+                session.offer(engine.candidates(session.raw), generation: session.generation)
+            }
+        }
+        #expect(session.raw == input)
+        #expect(session.marked == expected, "\(input)")
+        #expect(session.handle(.enter) == expected, "\(input)")
+    }
+}
+
+@Test(arguments: [false, true])
+func livePreviewKeepsRegisteredNasalPrefixAndLaterChoice(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    ね\t0\t0\t100\tね
+    ねん\t0\t0\t100\tねん
+    いんねん\t0\t0\t100\t因縁
+    いんねん\t0\t0\t150\tいんねん
+    """, userWords: "い\t伊\n")
+    var session = Composition(engine: engine, live: true)
+    session.sessionLearning = true
+    func typeWord() {
+        for key in "innen" {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch {
+                session.offer(engine.candidates(session.raw), generation: session.generation)
+            }
+        }
+    }
+    typeWord()
+    #expect(session.marked == "伊んねん")
+    #expect(session.handle(.space) == "")
+    let choice = try #require(session.choices.firstIndex(of: "いんねん"))
+    #expect(choice > 0)
+    for _ in 0..<choice { session.handle(.down) }
+    #expect(session.handle(.enter) == "いんねん")
+    typeWord()
+    #expect(session.handle(.enter) == "いんねん")
 }
