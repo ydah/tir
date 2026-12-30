@@ -806,3 +806,34 @@ func openingLiveChoicesKeepsThePreviewWhenLiteralKanaIsAFallback(registered: Boo
     #expect(session.handle(.space) == "")
     #expect(session.choices.first == (registered ? input : preview))
 }
+
+@Test(arguments: ["?!", "？！"], [false, true])
+func livePreviewKeepsAContextualWordAcrossQuestionAndExclamationMarks(marks: String, eager: Bool) throws {
+    let engine = try previewEngine("""
+    の\t0\t0\t500\tの
+    かた\t0\t0\t500\t方
+    かた\t0\t0\t2000\t型
+    よむ\t0\t0\t500\t読む
+    """)
+    let expected = "Swiftの型" + marks
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    for key in "swiftnokata" + marks {
+        #expect(session.handle(.text(String(key))) == "")
+    }
+    #expect(session.marked == expected)
+    var entered = session
+    #expect(entered.handle(.enter) == expected)
+    var converted = session
+    #expect(converted.handle(.space) == "")
+    #expect(converted.handle(.enter) == expected)
+    for key in "yomu" { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.handle(.enter) == expected + "読む")
+
+    session.context = "Swiftの"
+    for key in "kata" + marks { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.handle(.enter) == "型" + marks)
+
+    session.preferences = ["kata": ["方": 800]]
+    for key in "kata" + marks { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.handle(.enter) == "方" + marks)
+}
