@@ -90,6 +90,33 @@ import TirCore
     }
 }
 
+@Test(arguments: [false, true], [false, true])
+func liveConversionRestoresCompletedFileNames(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    れ\t0\t0\t100\tれ
+    ば\t0\t0\t100\tば
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    """)
+    for (raw, expected) in [("rebase.swift", "rebase.swift"), ("rebase.swiftwoyomu", "rebase.swiftを読む")] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        for key in raw {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == expected)
+        var entered = session
+        #expect(entered.handle(.enter) == expected)
+        let space = session.handle(.space)
+        if raw == expected { #expect(space == expected + " ") }
+        else {
+            #expect(space == "")
+            #expect(session.handle(.enter) == expected)
+        }
+    }
+}
+
 @Test(arguments: [false, true], [
     "ZH", "ZK", "ZJ", "ZL", "Z-", "Z[", "Z]", "Zh", "zH", "zlib", "zlib.h", "zh-TW", "zh-CN", "z-test", "zlib2",
 ])
