@@ -1177,18 +1177,24 @@ public struct Engine: Converter {
         let hourNumber: String?
         let everyday: EverydayReading?
 
-        init(_ reading: String) {
-            choices = Usage.byReading[reading]
-            nounCue = nounCues[reading]
-            hourNumber = Usage.hourNumbers[reading]
-            everyday = EverydayReading(rawValue: reading)
+        init(choices: [Usage]?, nounCue: (noun: String, particle: String, cue: Cue)? = nil,
+             hourNumber: String? = nil, everyday: EverydayReading? = nil) {
+            self.choices = choices
+            self.nounCue = nounCue
+            self.hourNumber = hourNumber
+            self.everyday = everyday
         }
     }
 
     fileprivate static let lexicalRules: [String: LexicalRules] = {
-        let readings = Set(Usage.byReading.keys).union(nounCues.keys).union(Usage.hourNumbers.keys)
+        var rules = Usage.byReading.mapValues { LexicalRules(choices: $0) }
+        let extraReadings = Set(nounCues.keys).union(Usage.hourNumbers.keys)
             .union(EverydayReading.allCases.map(\.rawValue))
-        return Dictionary(uniqueKeysWithValues: readings.map { ($0, LexicalRules($0)) })
+        for reading in extraReadings {
+            rules[reading] = LexicalRules(choices: Usage.byReading[reading], nounCue: nounCues[reading],
+                                          hourNumber: Usage.hourNumbers[reading], everyday: EverydayReading(rawValue: reading))
+        }
+        return rules
     }()
 
     private static func followsWrittenCauseCue(_ context: String) -> Bool {
