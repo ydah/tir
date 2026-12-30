@@ -432,8 +432,9 @@ public struct Engine: Converter {
         }
         func hasPathSuffix(after end: Int, minimumBody: Int = 0) -> Bool {
             guard let body = particleBody(raw[end...]) else { return false }
-            // A stray ん after an apparent particle can come from splitting a word after a period.
-            if firstSlash == nil, raw.first != ".", raw[end].isASCII, body.first == "ん" { return false }
+            let particleSplitsRomajiWord = firstSlash == nil && raw.first != "." && raw[end].isASCII
+                && (body.first == "ん" || body.first == "っ")
+            if particleSplitsRomajiWord { return false }
             var bodyCount = 0
             for character in body where !"ー。、！？!?「」".contains(character) {
                 guard let scalar = character.unicodeScalars.first,
@@ -476,7 +477,6 @@ public struct Engine: Converter {
             if let ext = extensions.first(where: { suffix.starts(with: $0) }) {
                 let end = dot + 1 + ext.count
                 if end == punctuationStart { return 0..<literalEnd }
-                // If both sides of the dot read as kana, a final period may end a Japanese clause.
                 let ambiguousExtension = trailingPeriod && firstSlash == nil && raw[end].isASCII
                     && japaneseReading(suffix.prefix(ext.count)) != nil && japaneseReading(raw[..<dot]) != nil
                 if (!ambiguousExtension && hasPathSuffix(after: end))
