@@ -136,3 +136,69 @@ import TirCore
     #expect(customized.candidates("tsukiganoboru").first?.text == "付きが昇る")
     #expect(customized.candidates("ochagasameru").first?.text == "お茶が覚める")
 }
+
+@Test func everydayCollocationsKeepCompetingReadings() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    あく	0	0	300	開く
+    あく	0	0	500	空く
+    のぼる	0	0	300	登る
+    のぼる	0	0	500	上る
+    おり	0	0	300	降り
+    おり	0	0	500	下り
+    や	0	0	300	や
+    おや	0	0	300	親
+    やおや	0	0	900	八百屋
+    に	0	0	300	に
+    よる	0	0	300	よる
+    よっ	0	0	300	寄っ
+    はんきゅう	0	0	300	阪急
+    はんきゅう	0	0	500	半球
+    はんきゅう	0	0	700	半休
+    でんしゃ	0	0	300	電車
+    たいせき	0	0	300	体積
+    の	0	0	300	の
+    を	0	0	300	を
+    とっ	0	0	300	取っ
+    とり	0	0	300	撮り
+    いく	0	0	300	行く
+    た	0	0	300	た
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    for (input, context, expected) in [
+        ("aku", "駐車場が", "空く"),
+        ("aku", "駐車場の門が", "開く"),
+        ("noboru", "石段をゆっくり", "上る"),
+        ("noboru", "山を", "登る"),
+        ("おりた", "石段を", "下りた"),
+        ("おりた", "バスを", "降りた"),
+        ("yaoyaniyotta", "", "八百屋に寄った"),
+        ("やおやによる", "教師", "や親による"),
+        ("hankyuuwototta", "", "半休を取った"),
+        ("はんきゅうのたいせき", "", "半球の体積"),
+        ("hankyuudensha", "", "阪急電車"),
+        ("hankyuuwotoriniiku", "", "阪急を撮りに行く"),
+    ] {
+        let candidate = engine.candidates(input, context: context).first
+        #expect(candidate?.text == expected, "\(context)\(input)")
+        #expect(candidate?.segments.map(\.raw).joined() == input)
+    }
+
+    var live = Composition(engine: engine, live: true)
+    for key in "hankyuuwototta" { #expect(live.handle(.text(String(key))) == "") }
+    #expect(live.marked == "半休を取った")
+    #expect(live.handle(.space) == "")
+    #expect(live.choices.contains("半球を取った"))
+    #expect(live.handle(.enter) == "半休を取った")
+
+    let user = root.appending(path: "user.tsv")
+    try "はんきゅう\t半球\n".write(to: user, atomically: true, encoding: .utf8)
+    let customized = try Engine(dictionary: file, userDictionary: user)
+    #expect(customized.candidates("hankyuuwototta").first?.text == "半球を取った")
+}
