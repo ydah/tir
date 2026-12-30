@@ -70,7 +70,8 @@ public struct Engine: Converter {
     public func reading(_ input: String, final: Bool = true) -> String {
         let original = Array(input)
         let keys = normalized(input, characters: original)
-        if let identifier = shortcutIdentifier(in: original, keys: keys) {
+        let call = input.utf8.contains(UInt8(ascii: "(")) ? callIdentifier(in: original) : nil
+        if let identifier = call ?? shortcutIdentifier(in: original, keys: keys) {
             return String(original[identifier]) + reading(original, keys: keys, final: final, startingAt: identifier.upperBound)
         }
         return reading(original, keys: keys, final: final)
@@ -418,6 +419,45 @@ public struct Engine: Converter {
                     preview: includingIncomplete)
     }
 
+    func previewIdentifier(in input: String, includingIncomplete: Bool = true) -> Range<Int>? {
+        if input.utf8.contains(UInt8(ascii: "(")), let call = callIdentifier(in: Array(input)) {
+            return call
+        }
+        return previewFile(in: input, includingIncomplete: includingIncomplete)
+    }
+
+    private func callIdentifier(in raw: [Character]) -> Range<Int>? {
+        guard raw.count <= Self.conversionLimit, let opening = raw.firstIndex(of: "("), opening > 0 else { return nil }
+        let name = raw[..<opening]
+        guard name.allSatisfy(Self.isLiteralIdentifierKey),
+              name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({
+                  $0.first.map { $0.isLetter || $0 == "_" } == true
+              }) else { return nil }
+
+        var end = opening + 1
+        var depth = 1
+        while end < raw.count, depth > 0 {
+            let key = raw[end]
+            guard key.isASCII else { return nil }
+            if key == "(" { depth += 1 }
+            if key == ")" { depth -= 1 }
+            end += 1
+        }
+
+        if depth == 0, end == opening + 2 { return 0..<end }
+        if name.contains(where: { "._-".contains($0) || $0.isNumber })
+            || name.dropFirst().contains(where: \.isUppercase) {
+            return 0..<end
+        }
+        // An unmarked pair of romaji words may be Japanese with a parenthetical.
+        let arguments = raw[(opening + 1)..<(depth == 0 ? end - 1 : end)]
+        let codeName = Self.englishWords[String(name).lowercased()] != nil || japaneseReading(name) == nil
+        if codeName, japaneseReading(arguments) == nil || arguments.contains(where: { $0.isNumber }) {
+            return 0..<end
+        }
+        return nil
+    }
+
     private func path(in raw: [Character], keys: [Character], firstSlash: Int?, preview: Bool = false) -> Range<Int>? {
         let componentStart = (raw.lastIndex(of: "/") ?? -1) + 1
         let punctuationStart = raw.lastIndex(where: { !".,。、".contains($0) }).map { $0 + 1 } ?? 0
@@ -457,12 +497,6 @@ public struct Engine: Converter {
             return 0..<end
         }
 
-        if let opening = raw.firstIndex(of: "("), let dot = raw[..<opening].lastIndex(of: "."),
-           dot > 0, opening > dot + 1, raw[..<opening].allSatisfy(Self.isLiteralIdentifierKey),
-           raw[opening...].allSatisfy(\.isASCII),
-           zip(raw[..<dot], raw.dropFirst()).contains(where: { $0.isLowercase && $1.isUppercase }) {
-            return 0..<raw.count
-        }
         if raw[componentStart...].first == ".", raw[..<componentStart].allSatisfy(isPathCharacter) {
             let dotfiles = [".env.example", ".env.local", ".env", ".gitignore", ".gitattributes", ".gitmodules",
                             ".gitconfig", ".editorconfig", ".dockerignore", ".npmrc", ".bashrc", ".zshrc", ".profile"]
@@ -1065,7 +1099,8 @@ public struct Engine: Converter {
         let bias = min(max(-5000, englishBias), 5000)
         let mixedCase = !lowercaseLetters && zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
         let shortcutIdentifier = shortcutIdentifier(in: raw, keys: keys)
-        let inferredIdentifier = shortcutIdentifier
+        let callIdentifier = !lowercaseLetters && bytes.contains(UInt8(ascii: "(")) ? self.callIdentifier(in: raw) : nil
+        let inferredIdentifier = callIdentifier ?? shortcutIdentifier
             ?? (lowercaseLetters || n > Self.conversionLimit ? nil : self.identifier(in: raw, keys: keys, mixedCase: mixedCase))
         let registeredIdentifier = hasUserEntries && !lowercaseLetters && n <= Self.conversionLimit
             ? registeredIdentifier(in: raw, keys: keys, mixedCase: mixedCase,
@@ -1162,7 +1197,7 @@ public struct Engine: Converter {
                 if i == identifier.lowerBound {
                     let word = String(raw[identifier])
                     if hasUserEntries,
-                       identifier == shortcutIdentifier || (identifier.count <= 32
+                       identifier == shortcutIdentifier || identifier == callIdentifier || (identifier.count <= 32
                            && keys[identifier].allSatisfy(Self.isLiteralIdentifierKey)
                            && keys[identifier].contains(where: \.isLetter)) {
                         addUserWords(String(keys[identifier]), endingAt: identifier.upperBound)

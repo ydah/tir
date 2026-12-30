@@ -88,7 +88,7 @@ public struct Composition: Sendable {
         if engine.hasUserEntries, raw.count < Self.autoCommitLength,
            engine.startsWithRegisteredIdentifier(raw) { return [] }
         let parts = segments
-        if stableCount > 0, let file = engine.previewFile(in: raw, includingIncomplete: false) {
+        if stableCount > 0, let file = engine.previewIdentifier(in: raw, includingIncomplete: false) {
             var start = 0
             let fixed = parts.prefix(stableCount)
             for i in fixed.indices {
@@ -170,7 +170,7 @@ public struct Composition: Sendable {
     }
 
     private mutating func stableBoundary(in parts: [Segment], after word: Int, before boundary: Int, appending text: String) -> Int {
-        if let file = engine.previewFile(in: raw) {
+        if let file = engine.previewIdentifier(in: raw) {
             var start = 0
             for i in parts.indices.prefix(boundary) {
                 let end = start + parts[i].raw.count
