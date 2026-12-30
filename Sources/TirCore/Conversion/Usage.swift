@@ -750,7 +750,10 @@ struct Usage: Sendable {
             "じかん", "時間",
         ] + Set(hourNumbers.values).flatMap { [$0 + "分", $0 + "時間"] }
         prefer("まつ", "待つ", after: waitTimes, atPhraseEnd: true)
-        prefer("まつ", "待つ", after: waitTimes, before: ["ね", "よ", "ぞ", "よね"], requireBoth: true, atPhraseEnd: true)
+        prefer("まつ", "待つ", after: waitTimes, before: [
+            "ね", "ねー", "ねぇ", "ねえ", "よ", "よー", "よぉ", "よお",
+            "ぞ", "ぞー", "ぞぉ", "ぞお", "よね", "よねー", "よねぇ", "よねえ",
+        ], requireBoth: true, atPhraseEnd: true)
         let vacancies = ["せきが", "くうせきが", "すぺーすが", "わくが", "ちゅうしゃじょうが",
                          "席が", "空席が", "スペースが", "枠が", "駐車場が", "座席が"]
         prefer("あ", "空", after: vacancies, endings: ["く", "き", "けば"])
