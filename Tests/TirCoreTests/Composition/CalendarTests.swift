@@ -248,6 +248,8 @@ func calendarChoicesPreserveWordsAfterAnHourParticle(live: Bool) throws {
     まえ\t0\t0\t100\t前
     で\t0\t0\t100\tで
     まつ\t0\t0\t100\t待つ
+    み\t0\t0\t100\t味
+    みる\t0\t0\t100\t見る
     """)
     for (keys, formats) in [
         ("gogosanjinifunsuinomaedematsu", ["午後3時に噴水の前で待つ", "15:00に噴水の前で待つ"]),
@@ -266,9 +268,14 @@ func calendarChoicesPreserveWordsAfterAnHourParticle(live: Bool) throws {
         #expect(session.handle(.text("2")) == formats[0], Comment(rawValue: keys))
     }
 
-    var duration = Composition(engine: engine, live: live)
-    duration.handle(.text("gogosanjinifungoni"))
-    duration.handle(.space)
-    #expect(duration.choices.first?.hasSuffix("に分後に") == true)
-    #expect(!duration.choices.contains { $0.hasPrefix("15:00") })
+    for (keys, suffix) in [
+        ("gogosanjinifungoni", "に分後に"),
+        ("gogosanjinifuntoumiwomiru", "に奮闘味を見る"),
+    ] {
+        var session = Composition(engine: engine, live: live)
+        session.handle(.text(keys))
+        session.handle(.space)
+        #expect(session.choices.first?.hasSuffix(suffix) == true, Comment(rawValue: keys))
+        #expect(!session.choices.contains { $0.hasPrefix("15:00") }, Comment(rawValue: keys))
+    }
 }

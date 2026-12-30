@@ -1027,19 +1027,34 @@ public struct Composition: Sendable {
                 if tail.isEmpty { return times }
                 let particle = [tail.prefix(2), tail.prefix(1)].first { Engine.isParticle(String($0)) }
                 let followsParticle = particle.map { tail.dropFirst($0.count).first != "ー" } ?? false
-                guard followsParticle || tail.wholeMatch(of: /[。、！？!?]+/) != nil,
-                      tail.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return [] }
-                if let duration = tail.prefixMatch(of: /(.+?)っ?[ふぷ]んかん/),
-                   Engine.dateNumbers[String(duration.1)] != nil { return [] }
-                if first.text == reading { return times.map { $0 + tail } }
                 let parts = first.segments
-                for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
-                    let suffix = parts[i...]
-                    if engine.reading(suffix.map(\.raw).joined()) == tail {
-                        let text = suffix.map(\.text).joined()
-                        return times.map { $0 + text }
+                guard tail.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return [] }
+                if followsParticle || tail.wholeMatch(of: /[。、！？!?]+/) != nil {
+                    if let duration = tail.prefixMatch(of: /(.+?)っ?[ふぷ]んかん/),
+                       Engine.dateNumbers[String(duration.1)] != nil { return [] }
+                    if first.text == reading { return times.map { $0 + tail } }
+                    for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
+                        let suffix = parts[i...]
+                        if engine.reading(suffix.map(\.raw).joined()) == tail {
+                            let text = suffix.map(\.text).joined()
+                            return times.map { $0 + text }
+                        }
                     }
                 }
+                // A minute reading can split the next word, as in 3時に噴水.
+                if kana[..<end].hasSuffix("じにふん"), parts.indices.dropFirst().contains(where: { i in
+                    let word = parts[i]
+                    guard parts[i - 1].text == "に", !word.text.hasPrefix("分"),
+                          word.text.unicodeScalars.contains(where: \.properties.isIdeographic) else { return false }
+                    let wordReading = engine.reading(word.raw)
+                    if followsParticle, let particle {
+                        let next = parts.dropFirst(i + 1).first
+                        guard wordReading.count > 2 + particle.count,
+                              next.map({ $0.text == engine.reading($0.raw) }) ?? true else { return false }
+                    }
+                    return wordReading.hasPrefix("ふん") && wordReading.count > 2
+                        && engine.reading(parts[i...].map(\.raw).joined()) == kana[marker.range.lowerBound...]
+                }) { continue }
                 return []
             }
             return []
