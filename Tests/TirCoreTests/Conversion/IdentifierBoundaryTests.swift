@@ -89,3 +89,25 @@ import TirCore
         #expect(engine.candidates(raw).first?.text == raw)
     }
 }
+
+@Test(arguments: [false, true], [
+    "ZH", "ZK", "ZJ", "ZL", "Z-", "Z[", "Z]", "Zh", "zH", "zlib", "zlib.h", "zh-TW", "zh-CN", "z-test", "zlib2",
+])
+func shortcutPrefixesKeepIdentifiersLiteral(live: Bool, raw: String) {
+    let engine = Engine()
+    #expect(engine.reading(raw) == raw)
+    #expect(engine.candidates(raw).first?.text == raw)
+    var composition = Composition(engine: engine, live: live)
+    for key in raw { composition.handle(.text(String(key))) }
+    #expect(composition.marked == raw)
+    var entered = composition
+    #expect(entered.handle(.enter) == raw)
+    #expect(composition.handle(.space) == raw + " ")
+}
+
+@Test func convertsJapaneseAfterShortcutPrefixesInIdentifiers() {
+    let engine = Engine()
+    for (raw, expected) in [("zlibwoyomu", "zlibを読む"), ("zlib.hをyomu", "zlib.hを読む")] {
+        #expect(engine.candidates(raw).first?.text == expected, Comment(rawValue: raw))
+    }
+}

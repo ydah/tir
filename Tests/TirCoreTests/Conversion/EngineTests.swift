@@ -144,12 +144,17 @@ import TirCore
     let user = root.appending(path: "user.tsv")
     try "あ\t0\t0\t0\tあ\n".write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    try "ka\tか\nv\t\u{3099}\nz.\t☆\nz/\t★\n".write(
+    try "ka\tか\nv\t\u{3099}\nz.\t☆\nz/\t★\nzh\tぞ\nzlib\tか\n".write(
         to: root.appending(path: "romanji-hiragana.tsv"), atomically: true, encoding: .utf8)
-    try "ガ\t登録語\n☆\t星印\n★\t黒星\n".write(to: user, atomically: true, encoding: .utf8)
+    try "ガ\t登録語\n☆\t星印\n★\t黒星\nzlib2\t圧縮試験\nzh-TW\t台湾華語\n".write(to: user, atomically: true, encoding: .utf8)
     try Engine.buildDictionary(from: root, to: file)
     let engine = try Engine(dictionary: file, userDictionary: user)
     #expect(engine.candidates("kav").first?.text == "登録語")
+    #expect(engine.reading("zhmi") == "ぞmi")
+    #expect(engine.candidates("zlib").first?.text == "か")
+    let fallback = try Engine(dictionary: nil, userDictionary: user)
+    #expect(fallback.candidates("zlib2").first?.text == "圧縮試験")
+    #expect(fallback.candidates("zh-TW").first?.text == "台湾華語")
     for (keys, symbol, expected) in [("z.", "☆", "星印"), ("z/", "★", "黒星"), ("z,", "z,", "z,")] {
         #expect(engine.reading(keys) == symbol)
         var session = Composition(engine: engine, live: true)
