@@ -547,3 +547,26 @@ func livePreviewKeepsRegisteredNasalPrefixAndLaterChoice(idleSearch: Bool) throw
     typeWord()
     #expect(session.handle(.enter) == "いんねん")
 }
+
+@Test(arguments: [false, true])
+func livePreviewConnectsAVerbToItsPrecedingParticle(eager: Bool) throws {
+    let engine = try previewEngine("""
+    ほ\t0\t0\t500\t穂
+    ほん\t0\t0\t100\t本
+    を\t0\t1\t100\tを
+    よ\t0\t0\t500\t世
+    よん\t1\t0\t100\t読ん
+    よん\t0\t0\t100\t詠ん
+    で\t0\t0\t100\tで
+    き\t0\t0\t100\tき
+    た\t0\t0\t100\tた
+    きた\t0\t0\t100\tきた
+    """, connections: "2\n0\n3000\n500\n0\n")
+    var session = Composition(engine: engine, live: true, autoCommit: false, eagerPreviewCandidates: eager)
+    let input = "honwoyondekita"
+    #expect(engine.candidates(input).first?.text == "本を読んできた")
+    for key in input { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.marked == "本を読んできた")
+    #expect(session.candidates.first?.text == session.marked)
+    #expect(session.handle(.enter) == "本を読んできた")
+}
