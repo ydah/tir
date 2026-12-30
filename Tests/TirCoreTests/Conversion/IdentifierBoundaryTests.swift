@@ -147,6 +147,14 @@ func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Boo
     いお\t0\t0\t100\tイオ
     ねっと\t0\t0\t100\tネット
     じゃゔぁ\t0\t0\t100\tジャヴァ
+    わかった\t0\t0\t100\tわかった
+    そのまま\t0\t0\t100\tそのまま
+    そのひ\t0\t0\t100\tその日
+    いそ\t0\t0\t100\t磯
+    いそがしい\t0\t0\t100\t忙しい
+    いん\t0\t0\t100\t印
+    いんとろ\t0\t0\t100\tイントロ
+    つかう\t0\t0\t100\t使う
     """)
     for (raw, expected) in [
         ("honwoyonda.gohanwotaberu", "本を読んだ。ご飯を食べる"),
@@ -156,6 +164,15 @@ func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Boo
         ("sakura.iowoyomu", "桜。イオを読む"),
         ("sakura.nettowoyomu", "桜。ネットを読む"),
         ("sakura.javawoyomu", "桜。ジャヴァを読む"),
+        ("wakatta.sonomama", "わかった。そのまま"),
+        ("wakatta.isogashii", "わかった。忙しい"),
+        ("wakatta.intoro", "わかった。イントロ"),
+        ("GitHubActionswotsukau.sonohi", "GitHub Actionsを使う。その日"),
+        ("main.gowoyomu", "main.goを読む"),
+        ("lib/test.sowoyomu", "lib/test.soを読む"),
+        ("MyLibrary.sowoyomu", "MyLibrary.soを読む"),
+        ("disk.iso", "disk.iso"),
+        ("config.inをyomu", "config.inを読む"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
