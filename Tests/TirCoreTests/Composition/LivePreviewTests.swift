@@ -423,3 +423,63 @@ func livePreviewKeepsAnIncompleteCompoundEditable(idleSearch: Bool) throws {
         #expect(session.handle(.enter) == expected, "\(input)")
     }
 }
+
+@Test(arguments: [false, true])
+func idlePreviewKeepsTheEstablishedReadingBeforeACompleteMora(prefersOffer: Bool) throws {
+    let engine = try previewEngine("""
+    しけん\t0\t0\t100\t試験
+    を\t0\t0\t100\tを
+    うけ\t0\t0\t100\t受け
+    ます\t0\t0\t100\tます
+    きしょう\t0\t0\t100\t気象
+    よ\t0\t0\t100\t四
+    ほ\t0\t0\t100\t歩
+    よほう\t0\t0\t100\t予報
+    よほうし\t0\t0\t100\t予報士
+    """)
+    for (prefix, tail) in [("しけんをうけます", "きしょうよほうし"), ("シケンヲウケマス", "キショウヨホウシ")] {
+        var session = Composition(engine: engine, live: true)
+        for key in prefix + tail.dropLast(2) {
+            #expect(session.handle(.text(String(key))) == "")
+        }
+        #expect(session.marked == "試験を受けます気象四歩")
+        let current = try #require(session.candidates.first)
+        let preferredSegment = Segment(raw: String(tail.dropFirst().prefix(4)), text: "賞与")
+        let alternate = Candidate(segments: current.segments.dropLast(3) + [
+            Segment(raw: String(tail.prefix(1)), text: "生"),
+            preferredSegment,
+            Segment(raw: String(tail.dropLast(2).suffix(1)), text: "補"),
+        ], cost: current.cost - 1)
+        if prefersOffer { session.preferences = [preferredSegment.raw: [preferredSegment.text: 200]] }
+        session.offer([alternate, current], generation: session.generation)
+        if prefersOffer {
+            #expect(session.marked == "試験を受けます生賞与補")
+            continue
+        }
+        #expect(session.marked == "試験を受けます気象四歩")
+        for key in tail.suffix(2) {
+            #expect(session.handle(.text(String(key))) == "")
+        }
+        #expect(session.handle(.enter) == "試験を受けます気象予報士")
+    }
+}
+
+@Test func idlePreviewCanSplitAnEstablishedWord() throws {
+    let engine = try previewEngine("""
+    かれー\t0\t0\t100\tカレー
+    に\t0\t0\t100\tに
+    しよう\t0\t0\t100\t使用
+    """)
+    var session = Composition(engine: engine, live: true)
+    for key in "かれーにしよう" {
+        #expect(session.handle(.text(String(key))) == "")
+    }
+    #expect(session.marked == "カレーに使用")
+    let current = try #require(session.candidates.first)
+    let split = Candidate(segments: current.segments.dropLast() + [
+        Segment(raw: "しよ", text: "しよ"),
+        Segment(raw: "う", text: "う"),
+    ], cost: current.cost - 1)
+    session.offer([split, current], generation: session.generation)
+    #expect(session.handle(.enter) == "カレーにしよう")
+}
