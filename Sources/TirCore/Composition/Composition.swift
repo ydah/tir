@@ -15,6 +15,10 @@ public struct Composition: Sendable {
         case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, proofreading, editing(Int), converted
     }
     private enum Preview { case whole, suffix, disputedPrefix }
+    private typealias PreviewSearch = (
+        input: String, originalContext: String, prefix: [Segment], graph: Engine.CandidateGraph?
+    )
+    private typealias DeferredCandidates = (candidates: [Candidate], changedBoundaries: Bool)
 
     private let engine: Engine
     private let live: Bool
@@ -22,13 +26,12 @@ public struct Composition: Sendable {
     private let eagerPreviewCandidates: Bool
     private var phase = Phase.typing
     private var beforeSuggestion: (phase: Phase, paths: [Candidate], selected: Int)?
+    private var beforeConversion: (paths: [Candidate], search: PreviewSearch?, deferred: DeferredCandidates?)?
     private var paths: [Candidate] = [] {
         didSet { previewSearch = nil }
     }
-    private var previewSearch: (
-        input: String, originalContext: String, prefix: [Segment], graph: Engine.CandidateGraph?
-    )?
-    private var deferred: (candidates: [Candidate], changedBoundaries: Bool)?
+    private var previewSearch: PreviewSearch?
+    private var deferred: DeferredCandidates?
     private var stableCount = 0
     private var preview = Preview.whole {
         didSet { if preview == .whole { offeredPrefix = false } }
@@ -339,6 +342,7 @@ public struct Composition: Sendable {
         generation &+= 1
         reverted = nil
         beforeSuggestion = nil
+        beforeConversion = nil
         raw = ""
         paths = []
         deferred = nil
@@ -355,6 +359,7 @@ public struct Composition: Sendable {
         sessionLearning = false
         generation &+= 1
         beforeSuggestion = nil
+        beforeConversion = nil
         deferred = nil
         lookups = Mozc.Lookups()
         guard phase == .typing, !raw.isEmpty else { return false }
@@ -520,6 +525,10 @@ public struct Composition: Sendable {
         refreshPreview(raw)
     }
 
+    private mutating func saveTypingPreview() {
+        if phase == .typing { beforeConversion = (paths, previewSearch, deferred) }
+    }
+
     private func stableRevision(in candidates: [Candidate], fixed: [Segment]) -> Int? {
         guard !fixed.isEmpty, context.isEmpty, preferences.isEmpty, corrections.isEmpty, !engine.hasUserEntries,
               candidates.count > 1, candidates[0].cost < candidates[1].cost else { return nil }
@@ -589,6 +598,7 @@ public struct Composition: Sendable {
         let alternatives = texts.filter { !$0.isEmpty }
         guard !alternatives.isEmpty else { return }
         switch phase {
+        case .typing: saveTypingPreview()
         case .choosing, .editing, .converted: beforeSuggestion = (phase, paths, selected)
         default: break
         }
@@ -703,7 +713,8 @@ public struct Composition: Sendable {
     public mutating func handle(_ key: Key) -> String? {
         if key == .pageUp || key == .pageDown, phase == .typing || phase == .direct { return nil }
         generation &+= 1
-        defer { deferred = nil }
+        var restoredDeferred: DeferredCandidates?
+        defer { deferred = restoredDeferred }
         if isProofreading {
             switch key {
             case .escape, .backspace:
@@ -769,9 +780,16 @@ public struct Composition: Sendable {
             } else if phase != .typing {
                 phase = .typing
                 selected = 0
-                stableCount = 0
-                preview = .whole
-                paths = ranked(raw)
+                if let previous = beforeConversion {
+                    paths = previous.paths
+                    previewSearch = previous.search
+                    restoredDeferred = previous.deferred
+                    beforeConversion = nil
+                } else {
+                    stableCount = 0
+                    preview = .whole
+                    refreshEditedKeys()
+                }
             } else if key == .escape {
                 reset()
             } else {
@@ -786,6 +804,7 @@ public struct Composition: Sendable {
                 : paths.count == 1 && marked == raw
             if key == .space, commitMarked, endsWithEnglish { return commit() + " " }
             if phase == .typing {
+                saveTypingPreview()
                 let heldPreview = preview != .whole || englishPunctuation ? paths.first : nil
                 if let deferred {
                     paths = prioritize(deferred.candidates, for: raw)
@@ -840,6 +859,7 @@ public struct Composition: Sendable {
             }
         case .function(let n):
             guard (6...10).contains(n) else { return nil }
+            saveTypingPreview()
             beforeSuggestion = nil
             if case .editing(let i) = phase {
                 var parts = segments
@@ -951,6 +971,7 @@ public struct Composition: Sendable {
     }
 
     private mutating func edit(_ i: Int, in parts: [Segment]) {
+        saveTypingPreview()
         beforeSuggestion = nil
         let current = parts[i]
         let alternatives = ranked(current.raw).map(\.text).filter { $0 != current.text }
