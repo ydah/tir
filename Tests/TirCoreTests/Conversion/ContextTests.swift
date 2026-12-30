@@ -195,12 +195,27 @@ import TirCore
     }
     #expect(engine.reading("jikonogennin") == "じこのげんにん")
     #expect(engine.candidates("jikonogennin").contains { $0.text == "事故の現任" })
+    for (input, context, expected) in [
+        ("gennin", "車が起こした事故の", "原因"),
+        ("gennin", "事故で", "現任"),
+        ("gennin", "無事故の", "現任"),
+        ("gennin", "事故の\n", "現任"),
+        ("gen'nin", "事故の", "現任"),
+        ("げんにん", "事故の", "現任"),
+        ("genninsha", "事故の", "現任者"),
+    ] {
+        let choices = engine.candidates(input, context: context)
+        #expect(choices.first?.text == expected)
+        #expect(choices.allSatisfy { $0.segments.map(\.raw).joined() == input })
+        #expect(engine.candidates(input, context: context, limit: 1) == Array(choices.prefix(1)))
+    }
 
     let user = root.appending(path: "user.tsv")
     try "のせる\t乗せる\nげんにん\t厳任\n".write(to: user, atomically: true, encoding: .utf8)
     let customized = try Engine(dictionary: file, userDictionary: user)
     #expect(customized.candidates("kijiwonoseru").first?.text == "記事を乗せる")
     #expect(customized.candidates("jikonogennin").first?.text == "事故の厳任")
+    #expect(customized.candidates("gennin", context: "事故の").first?.text == "厳任")
 
     try "じこ\t自己\n".write(to: user, atomically: true, encoding: .utf8)
     let customNoun = try Engine(dictionary: file, userDictionary: user)
