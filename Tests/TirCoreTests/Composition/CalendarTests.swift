@@ -234,3 +234,41 @@ func calendarChoicesOfferRelativeWeekdaysOnSpace(live: Bool, example: (input: St
     session.handle(.space)
     #expect(session.marked == other)
 }
+
+@Test(arguments: [false, true])
+func calendarChoicesPreserveWordsAfterAnHourParticle(live: Bool) throws {
+    let engine = try previewEngine("""
+    に\t0\t0\t100\tに
+    ふんご\t0\t0\t10\t分後
+    ふんとう\t0\t0\t100\t奮闘
+    ふんすい\t0\t0\t100\t噴水
+    ふんばる\t0\t0\t100\t踏ん張る
+    ふんしつ\t0\t0\t100\t紛失
+    の\t0\t0\t100\tの
+    まえ\t0\t0\t100\t前
+    で\t0\t0\t100\tで
+    まつ\t0\t0\t100\t待つ
+    """)
+    for (keys, formats) in [
+        ("gogosanjinifunsuinomaedematsu", ["午後3時に噴水の前で待つ", "15:00に噴水の前で待つ"]),
+        ("gogosanjinifunbaru", ["午後3時に踏ん張る", "15:00に踏ん張る"]),
+        ("gogosanjinifuntousuru", ["午後3時に奮闘する", "15:00に奮闘する"]),
+        ("gozenhachijinifunshitsushita", ["午前8時に紛失した", "08:00に紛失した"]),
+    ] {
+        var session = Composition(engine: engine, live: live)
+        for key in keys { session.handle(.text(String(key))) }
+        let first = try #require(engine.candidates(keys).first?.text)
+        #expect(session.choices.isEmpty)
+        var direct = session
+        #expect(direct.handle(.enter) == (live ? session.marked : engine.reading(keys)))
+        session.handle(.space)
+        #expect(Array(session.choices.prefix(3)) == [first] + formats, Comment(rawValue: keys))
+        #expect(session.handle(.text("2")) == formats[0], Comment(rawValue: keys))
+    }
+
+    var duration = Composition(engine: engine, live: live)
+    duration.handle(.text("gogosanjinifungoni"))
+    duration.handle(.space)
+    #expect(duration.choices.first?.hasSuffix("に分後に") == true)
+    #expect(!duration.choices.contains { $0.hasPrefix("15:00") })
+}
