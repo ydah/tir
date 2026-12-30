@@ -311,8 +311,8 @@ public struct Composition: Sendable {
         corrections.append(choice)
     }
 
-    private func prioritize(_ candidates: [Candidate], for input: String) -> [Candidate] {
-        let ordered = Replay.ranked(candidates, raw: input, preferences: preferences)
+    private func prioritize(_ candidates: [Candidate], for input: String, afterPrefix: Bool = false) -> [Candidate] {
+        let ordered = Replay.ranked(candidates, raw: input, preferences: preferences, afterPrefix: afterPrefix)
         return input == raw ? promoted(ordered) : ordered
     }
 
@@ -347,7 +347,7 @@ public struct Composition: Sendable {
     }
 
     private mutating func ranked(_ input: String, context: String? = nil, limit: Int = Self.pageSize,
-                                 graph: Engine.CandidateGraph? = nil) -> [Candidate] {
+                                 graph: Engine.CandidateGraph? = nil, afterPrefix: Bool = false) -> [Candidate] {
         let context = context ?? self.context
         let results = if let graph {
             engine.candidates(graph, limit: limit)
@@ -357,7 +357,9 @@ public struct Composition: Sendable {
         if results.isEmpty {
             return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
         }
-        guard input == raw, results.count == Self.pageSize else { return prioritize(results, for: input) }
+        guard input == raw, results.count == Self.pageSize else {
+            return prioritize(results, for: input, afterPrefix: afterPrefix)
+        }
         func searchMore() -> [Candidate] {
             engine.candidates(input, context: context, limit: Self.searchLimit, lookups: &lookups)
         }
@@ -383,7 +385,8 @@ public struct Composition: Sendable {
         previewSearch = nil
         let graph = defersCandidates && input.count <= Self.autoCommitLength
             ? engine.candidateGraph(input, context: preceding, lookups: &lookups) : nil
-        let results = ranked(input, context: preceding, limit: defersCandidates ? 1 : Self.pageSize, graph: graph)
+        let results = ranked(input, context: preceding, limit: defersCandidates ? 1 : Self.pageSize,
+                             graph: graph, afterPrefix: !prefix.isEmpty)
         paths = prefix.isEmpty ? results : promoted(Self.prepending(prefix, to: results))
         if defersCandidates { previewSearch = (input, preceding, prefix, graph) }
     }

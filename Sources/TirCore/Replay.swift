@@ -17,12 +17,17 @@ public struct Replay {
     public private(set) var misses = 0
     public var perThousand: Double { 1000 * Double(corrections) / Double(max(1, characters)) }
 
-    static func ranked(_ choices: [Candidate], raw: String, preferences: Preferences) -> [Candidate] {
+    static func ranked(
+        _ choices: [Candidate], raw: String, preferences: Preferences, afterPrefix: Bool = false
+    ) -> [Candidate] {
         guard !preferences.isEmpty else { return choices }
+        // Within a phrase, a previous whole-input choice carries the weight of segment evidence.
+        let segmentWeight = 0.25
         func bonus(_ candidate: Candidate) -> Double {
-            var value = Double(preferences[raw]?[candidate.text] ?? 0)
-            for part in candidate.segments where part.raw != raw {
-                value += Double(preferences[part.raw]?[part.text] ?? 0)
+            var value = Double(preferences[raw]?[candidate.text] ?? 0) * (afterPrefix ? segmentWeight : 1)
+            for (index, part) in candidate.segments.enumerated() where part.raw != raw {
+                let weight = afterPrefix || index > 0 ? segmentWeight : 1
+                value += Double(preferences[part.raw]?[part.text] ?? 0) * weight
             }
             return value
         }
