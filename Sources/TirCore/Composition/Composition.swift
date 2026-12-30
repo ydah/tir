@@ -27,6 +27,10 @@ public struct Composition: Sendable {
     private var phase = Phase.typing
     private var beforeSuggestion: (phase: Phase, paths: [Candidate], selected: Int)?
     private var beforeConversion: (paths: [Candidate], search: PreviewSearch?, deferred: DeferredCandidates?)?
+    private var beforeAddress: (
+        length: Int, paths: [Candidate], search: PreviewSearch?, deferred: DeferredCandidates?,
+        stableCount: Int, preview: Preview, offeredPrefix: Bool
+    )?
     private var paths: [Candidate] = [] {
         didSet { previewSearch = nil }
     }
@@ -91,14 +95,20 @@ public struct Composition: Sendable {
                 $0.isASCII && ($0.isLetter || $0.isNumber || ".!#$%&'*+-/=?^_`{|}~".contains($0))
             }
             if !localPart.isEmpty {
-                var remaining = beforeAt.count - localPart.count
+                let length = beforeAt.count
+                var remaining = length - localPart.count
                 let preceding = parts.prefix { part in
                     let length = part.raw.count
                     guard length <= remaining else { return false }
                     remaining -= length
                     return true
                 }
-                if remaining == 0 { return Array(preceding) }
+                if remaining == 0 {
+                    if text.first == "@", length == raw.count - text.count, preceding.count < parts.count {
+                        beforeAddress = (length, paths, previewSearch, deferred, stableCount, preview, offeredPrefix)
+                    }
+                    return Array(preceding)
+                }
             }
         }
         if engine.hasUserEntries, raw.count < Self.autoCommitLength,
@@ -374,6 +384,7 @@ public struct Composition: Sendable {
         reverted = nil
         beforeSuggestion = nil
         beforeConversion = nil
+        beforeAddress = nil
         raw = ""
         paths = []
         deferred = nil
@@ -391,6 +402,7 @@ public struct Composition: Sendable {
         generation &+= 1
         beforeSuggestion = nil
         beforeConversion = nil
+        beforeAddress = nil
         deferred = nil
         lookups = Mozc.Lookups()
         guard phase == .typing, !raw.isEmpty else { return false }
@@ -734,6 +746,7 @@ public struct Composition: Sendable {
         if shouldAutoCommit,
            forced || canCommitPrefix(fixed, offset: offset, suffix: suffix, whole: whole?.candidates) {
             beforeCorrection = nil
+            beforeAddress = nil
             stableCount = 0
             preview = .whole
             raw = suffix
@@ -804,6 +817,7 @@ public struct Composition: Sendable {
         switch key {
         case .backward, .start:
             guard phase == .typing else { return nil }
+            beforeAddress = nil
             paths = []
             stableCount = 0
             preview = .whole
@@ -833,6 +847,16 @@ public struct Composition: Sendable {
                 reset()
             } else {
                 raw.removeLast()
+                if let previous = beforeAddress, raw.count == previous.length {
+                    beforeAddress = nil
+                    paths = previous.paths
+                    previewSearch = previous.search
+                    restoredDeferred = previous.deferred
+                    stableCount = previous.stableCount
+                    preview = previous.preview
+                    offeredPrefix = previous.offeredPrefix
+                    return ""
+                }
                 if raw.isEmpty { lookups = Mozc.Lookups() }
                 return refresh()
             }
