@@ -215,7 +215,9 @@ import TirCore
     """)
     for (input, context, expected) in [
         ("asattematsu", "", "明後日待つ"),
+        ("asattematsuyo-", "", "明後日待つよー"),
         ("こんやまつね", "", "今夜待つね"),
+        ("こんやまつねぇ", "", "今夜待つねぇ"),
         ("sanpunmatsuyo", "", "三分待つよ"),
         ("matsune", "今夜", "待つね"),
         ("matsune", "", "松根"),
