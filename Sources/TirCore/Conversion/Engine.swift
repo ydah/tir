@@ -520,18 +520,19 @@ public struct Engine: Converter {
         let uppercase = raw[0] != keys[0] || raw[1] != keys[1]
         if raw.count == 2 { return uppercase ? 0..<2 : nil }
         guard "hjkl-".contains(keys[1]), !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
+        let firstSplit = raw[0].isUppercase && raw[1].isUppercase ? 2 : 3
         let end = raw.prefix(while: Self.isLiteralIdentifierKey).count
-        guard end > 2, uppercase || raw[2..<end].contains(where: { $0.isUppercase || $0 == "_" })
+        guard end >= firstSplit, uppercase || raw[2..<end].contains(where: { $0.isUppercase || $0 == "_" })
                 || reading(raw, keys: keys, startingAt: 2).contains(where: { $0.isASCII && $0.isLetter }) else { return nil }
         if hasUserEntries, user[String(keys)] != nil { return 0..<raw.count }
-        for split in 3..<min(raw.count, end + 1) {
+        for split in firstSplit..<min(raw.count, end + 1) {
             let (next, _) = romaji.step(keys, at: split, final: true)
             if Self.japaneseParticles.contains(where: { $0.hasPrefix(next) }),
                let body = particleBody(raw[split...]), body.first?.isASCII == false {
                 return 0..<split
             }
         }
-        return 0..<end
+        return end > 2 ? 0..<end : nil
     }
 
     private static func isLiteralIdentifierKey(_ key: Character) -> Bool {
