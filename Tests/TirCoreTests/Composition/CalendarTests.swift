@@ -75,6 +75,17 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
     ごぜん\t0\t0\t100\t午前
     にちじ\t0\t0\t100\t日時
     にょじ\t0\t0\t100\t如寺
+    ご\t0\t0\t100\tご
+    ごさん\t0\t0\t100\t誤算
+    じ\t0\t0\t100\t時
+    は\t0\t0\t100\tは
+    ちじ\t0\t0\t100\t知事
+    ごぜ\t0\t0\t100\t瞽女
+    ごじはん\t0\t0\t100\t五時半
+    から\t0\t0\t100\tから
+    に\t0\t0\t100\tに
+    いく\t0\t0\t100\t行く
+    です\t0\t0\t100\tです
     """) : Engine()
     for (keys, formats) in [
         ("gozen'ichiji", ["午前1時", "01:00"]),
@@ -91,6 +102,10 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
         ("gogosanjihan", ["午後3時半", "15:30"]),
         ("nijijuugofun", ["2時15分", "02:15"]),
         ("juuhachijigofun", ["18時5分", "18:05"]),
+        ("gozenhachijikara", ["午前8時から", "08:00から"]),
+        ("gozenichijidesu", ["午前1時です", "01:00です"]),
+        ("gojihan.", ["5時半。", "05:30。"]),
+        ("gogosanjiniiku", dictionary ? ["午後3時に行く", "15:00に行く"] : ["午後3時にいく", "15:00にいく"]),
         ("8:05", ["8時5分"]), ("12:30", ["12時30分"]),
     ] {
         var session = Composition(engine: engine, live: live)
@@ -105,6 +120,13 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
         #expect(Array(session.choices.prefix(1 + formats.count)) == [first] + formats, Comment(rawValue: keys))
         #expect(session.handle(.text("2")) == formats[0], Comment(rawValue: keys))
         #expect(session.preferences.isEmpty)
+    }
+    for keys in ["gojini", "gozenhachijikan", "gogosanjinifunkan", "gogosanjinijuugofunkan",
+                 "gogosanjini.md", "https://gogosanji.net"] {
+        var session = Composition(engine: engine, live: live)
+        session.handle(.text(keys))
+        session.handle(.space)
+        #expect(!session.choices.contains { $0.contains(":") && !$0.contains("://") }, Comment(rawValue: keys))
     }
 }
 
