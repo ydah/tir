@@ -43,6 +43,9 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
         ("12:30niiku", "12:30に行く"), ("8:15desu.", "8:15です。"), ("23:59までni", "23:59までに"),
         ("9:00niatsumaru", "9:00に集まる"), ("9:00niowaru", "9:00におわる"),
         ("8:45karakaigi", "8:45から会議"), ("10:00denaosu", "10:00で直す"),
+        ("12:30wosugita", "12:30をすぎた"), ("8:05ga", "8:05が"), ("8:05he", "8:05へ"),
+        ("8:05mo", "8:05も"), ("8:05tonatta", "8:05となった"), ("8:05node", "8:05ので"),
+        ("8:05のおん", "8:05のおん"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
@@ -67,6 +70,22 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
                 "localhost:8080", "https://host:12:30kara", "7:05AM", "7:05mode", "7:05Ni", "7:05ni.md",
                 "7:05ni.go", "7:05kara@a.jp", "7:05ni/", "7:05kara10:30made", "7:05-8:05"] {
         #expect(engine.candidates(raw).map(\.text) == [raw], "\(raw)")
+    }
+}
+
+@Test(arguments: [false, true], [false, true])
+func numericTimesKeepLatinSuffixesLiteral(live: Bool, idle: Bool) {
+    let engine = Engine()
+    for raw in ["8:05nintendo", "8:05noon", "8:05notion"] {
+        #expect(engine.candidates(raw).map(\.text) == [raw])
+        var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
+        var committed = ""
+        for key in raw {
+            committed += session.handle(.text(String(key))) ?? ""
+            if idle { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(committed + session.marked == raw)
+        #expect(committed + (session.handle(.space) ?? "") == raw + " ")
     }
 }
 
