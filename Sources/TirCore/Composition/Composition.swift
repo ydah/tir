@@ -301,6 +301,13 @@ public struct Composition: Sendable {
 
     private mutating func appendEnglishPunctuation(_ punctuation: String) -> Bool {
         guard let last = segments.last, Self.isEnglish(last) else { return false }
+        if last.raw == "z", last.text == "z", let first = punctuation.first, engine.hasRomajiPair("z", first) {
+            let prefix = segments.dropLast()
+            if prefix.isEmpty { return false }
+            // shortcut: use a kanji compound as evidence, revisit when kana-only phrases can be distinguished from English.
+            if let word = prefix.last(where: { !Engine.isParticle($0.text) }),
+               word.text.unicodeScalars.lazy.filter(\.properties.isIdeographic).prefix(2).count == 2 { return false }
+        }
         let tail = Segment(raw: last.raw + punctuation, text: last.text + punctuation)
         paths = [Candidate(segments: segments.dropLast() + [tail], cost: 0)]
         return true

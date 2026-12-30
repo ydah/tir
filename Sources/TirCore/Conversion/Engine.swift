@@ -105,6 +105,10 @@ public struct Engine: Converter {
         romaji.prefixes.contains(input.lowercased())
     }
 
+    func hasRomajiPair(_ first: Character, _ second: Character) -> Bool {
+        romaji.step([first, second], at: 0, final: true).1 == 2
+    }
+
     var hasUserEntries: Bool { !user.isEmpty }
 
     func registeredWords(for input: String) -> [String] {
@@ -736,7 +740,10 @@ public struct Engine: Converter {
         let mixedCase = !lowercaseLetters && zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
         let identifier = lowercaseLetters || n > Self.conversionLimit ? nil : identifier(in: raw, keys: keys, mixedCase: mixedCase)
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
-        let literal = mixedCase || isoDate || (!lowercaseLetters && input.contains { "_/@\\:".contains($0) })
+        let uppercasePunctuation = n == 2 && raw[0] == "Z" && ".,".contains(raw[1])
+        let symbolSlash = input == "z/" && hasRomajiPair("z", "/")
+        let literal = mixedCase || isoDate || uppercasePunctuation
+            || (!lowercaseLetters && !symbolSlash && input.contains { "_/@\\:".contains($0) })
         if (literal && identifier == nil) || n > Self.conversionLimit {
             graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
             if let date = Self.date(input, separator: isoDate ? "-" : "/") {

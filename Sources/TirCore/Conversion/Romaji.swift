@@ -39,6 +39,14 @@ struct Romaji: Sendable {
     static let englishBoundary = Romaji(tsv: defaults)
     static let standard: Romaji = {
         var rows = defaults + "\n" + """
+        z,\t‥
+        zh\t←
+        zj\t↓
+        zk\t↑
+        zl\t→
+        z-\t〜
+        z[\t『
+        z]\t』
         fya\tふゃ
         fyu\tふゅ
         fyo\tふょ
