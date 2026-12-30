@@ -320,6 +320,37 @@ func offersAmbiguousFileWhenExtensionIsAJapaneseWord(live: Bool, word: (String, 
     }
 }
 
+@Test(arguments: [false, true], [("java", "ジャヴァ"), ("io", "イオ")])
+func offersStandaloneAmbiguousFile(live: Bool, word: (String, String)) throws {
+    let engine = try previewEngine("""
+    さくら\t0\t0\t100\t桜
+    じゃゔぁ\t0\t0\t100\tジャヴァ
+    いお\t0\t0\t100\tイオ
+    """)
+    let (ext, text) = word
+    for (ending, punctuation) in [("", ""), (".", "。"), (",", "、")] {
+        let raw = "sakura.\(ext)" + ending
+        let sentence = "桜。\(text)" + punctuation
+        let file = "sakura.\(ext)" + punctuation
+        var session = Composition(engine: engine, live: live)
+        for key in raw { session.handle(.text(String(key))) }
+        if live {
+            #expect(session.marked == sentence)
+            var entered = session
+            #expect(entered.handle(.enter) == sentence)
+        }
+        #expect(session.handle(.space) == "")
+        #expect(session.choices.first == sentence)
+        let index = try #require(session.choices.prefix(Composition.pageSize).firstIndex(of: file), Comment(rawValue: raw))
+        #expect(session.choices.filter { $0 == file }.count == 1)
+        var unconverted = session
+        for _ in 0..<index { unconverted.handle(.down) }
+        unconverted.handle(.function(10))
+        #expect(unconverted.handle(.enter) == raw)
+        #expect(session.handle(.text(String(index + 1))) == file)
+    }
+}
+
 @Test func convertsTheSuffixOfAnAmbiguousFileWithTheBuiltinDictionary() {
     var session = Composition(engine: Engine())
     session.restore("main.gohanaosu.")
