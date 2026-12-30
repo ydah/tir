@@ -190,12 +190,30 @@ func symbolShortcutsUseNormalConversion(live: Bool, example: (keys: String, symb
     }
 }
 
-@Test(arguments: [false, true]) func symbolPunctuationAfterJapanese(live: Bool) {
+@Test(arguments: [false, true]) func symbolPunctuationAfterJapanese(live: Bool) throws {
+    let engine = try previewEngine("""
+    きょう	0	0	100	今日
+    は	0	0	100	は
+    にほんご	0	0	100	日本語
+    ありがとう	0	0	100	ありがとう
+    こんにちは	0	0	100	こんにちは
+    """)
     for (keys, expected) in [("kyouz.", live ? "今日…" : "きょう…"),
                              ("kyouhaz.", live ? "今日は…" : "きょうは…"),
-                             ("nihongoz,", live ? "日本語‥" : "にほんご‥")] {
-        var session = Composition(engine: Engine(), live: live)
+                             ("nihongoz,", live ? "日本語‥" : "にほんご‥"),
+                             ("arigatouz.", "ありがとう…"),
+                             ("konnichihaz,", "こんにちは‥")] {
+        var session = Composition(engine: engine, live: live)
         for key in keys { session.handle(.text(String(key))) }
+        #expect(session.marked == expected)
+        var literal = session
+        literal.handle(.function(10))
+        #expect(literal.handle(.enter) == keys)
+        #expect(session.handle(.enter) == expected)
+
+        session.handle(.text("x" + keys))
+        session.handle(.start)
+        session.handle(.forwardDelete)
         #expect(session.handle(.enter) == expected)
     }
 }
