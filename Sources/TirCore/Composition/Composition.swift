@@ -84,9 +84,25 @@ public struct Composition: Sendable {
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
     private mutating func stable(appending text: String = "") -> [Segment] {
         guard live else { return [] }
+        let parts = segments
+        if text.contains("@"), let at = raw.firstIndex(of: "@") {
+            let beforeAt = raw[..<at]
+            let localPart = beforeAt.reversed().prefix {
+                $0.isASCII && ($0.isLetter || $0.isNumber || ".!#$%&'*+-/=?^_`{|}~".contains($0))
+            }
+            if !localPart.isEmpty {
+                var remaining = beforeAt.count - localPart.count
+                let preceding = parts.prefix { part in
+                    let length = part.raw.count
+                    guard length <= remaining else { return false }
+                    remaining -= length
+                    return true
+                }
+                if remaining == 0 { return Array(preceding) }
+            }
+        }
         if engine.hasUserEntries, raw.count < Self.autoCommitLength,
            engine.startsWithRegisteredIdentifier(raw) { return [] }
-        let parts = segments
         if stableCount > 0, let file = engine.previewIdentifier(in: raw, includingIncomplete: false) {
             var start = 0
             let fixed = parts.prefix(stableCount)
