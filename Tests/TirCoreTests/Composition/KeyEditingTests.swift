@@ -152,6 +152,54 @@ import TirCore
     }
 }
 
+@Test(arguments: [false, true], [
+    ("z/", "・"), ("z.", "…"), ("z,", "‥"), ("zh", "←"), ("zj", "↓"),
+    ("zk", "↑"), ("zl", "→"), ("z-", "〜"), ("z[", "『"), ("z]", "』"),
+])
+func symbolShortcutsUseNormalConversion(live: Bool, example: (keys: String, symbol: String)) {
+    let (keys, symbol) = example
+    let engine = Engine()
+    var session = Composition(engine: engine, live: live)
+    for key in keys { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.marked == symbol)
+    var confirmed = session
+    #expect(confirmed.handle(.enter) == symbol)
+    var literal = session
+    literal.handle(.function(10))
+    #expect(literal.handle(.enter) == keys)
+    #expect(session.handle(.space) == "")
+    #expect(session.marked == symbol)
+    #expect(session.choices.contains(keys))
+
+    var edited = Composition(engine: engine, live: live)
+    edited.handle(.text("x" + keys))
+    edited.handle(.start)
+    edited.handle(.forwardDelete)
+    #expect(edited.handle(.enter) == symbol)
+}
+
+@Test(arguments: [false, true]) func symbolShortcutsPreserveLiteralInput(live: Bool) {
+    let engine = Engine()
+    for keys in ["Z.", "Z,", "Z/", "z/dir/", "z/.git", "z/README.md", "https://example.com/z/"] {
+        var session = Composition(engine: engine, live: live)
+        for key in keys { session.handle(.text(String(key))) }
+        var offered = session
+        offered.offer(engine.candidates(keys), generation: session.generation)
+        #expect(offered.handle(.enter) == keys)
+        #expect(session.handle(.enter) == keys)
+    }
+}
+
+@Test(arguments: [false, true]) func symbolPunctuationAfterJapanese(live: Bool) {
+    for (keys, expected) in [("kyouz.", live ? "今日…" : "きょう…"),
+                             ("kyouhaz.", live ? "今日は…" : "きょうは…"),
+                             ("nihongoz,", live ? "日本語‥" : "にほんご‥")] {
+        var session = Composition(engine: Engine(), live: live)
+        for key in keys { session.handle(.text(String(key))) }
+        #expect(session.handle(.enter) == expected)
+    }
+}
+
 @Test func committedEditsUseTheNormalReadingOrFunctionKey() {
     for live in [true, false] {
         for key in [Key.enter, .direct, .japanese] {
