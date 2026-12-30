@@ -715,7 +715,7 @@ public struct Engine: Converter {
     }
 
     private func preferredUsage(_ kana: String, in keys: [Character], from start: Int, to end: Int,
-                                context: String) -> (text: String, bonus: Int)? {
+                                context: String, writingMedium: Bool) -> (text: String, bonus: Int)? {
         if start == 0, end < keys.count, let number = Usage.hourNumbers[kana],
            consumeKana("じかん", in: keys, at: end) != nil {
             return (number, 5000)
@@ -747,10 +747,13 @@ public struct Engine: Converter {
         }
         func match(before: String?, after: Int?) -> (text: String, bonus: Int)? {
             for choice in choices {
-                let follows = choice.follows(preceding) || before.map(choice.follows) == true
+                let followsLeftClue = choice.follows(preceding) || before.map(choice.follows) == true
+                let followsMedium = writingMedium && choice.afterWritingMedium
+                let follows = followsLeftClue || followsMedium
+                let bonus = followsMedium && !followsLeftClue ? 650 : 3600
                 if choice.requireBoth && !follows { continue }
                 if follows && !choice.requireBoth && (!choice.atPhraseEnd || atBoundary(end)) {
-                    return (choice.text, 3600)
+                    return (choice.text, bonus)
                 }
                 guard end < keys.count, !choice.right.isEmpty else { continue }
                 let (part, length) = followingStep()
@@ -759,12 +762,12 @@ public struct Engine: Converter {
                     if clue[...].hasPrefix(part),
                        let next = consumeKana(clue.dropFirst(part.count), in: keys, at: end + length),
                        !choice.atPhraseEnd || atBoundary(next) {
-                        return (choice.text, 3600)
+                        return (choice.text, bonus)
                     }
                     if let after, clue.count > 1,
                        let next = consumeKana(clue.dropFirst(), in: keys, at: after),
                        !choice.atPhraseEnd || atBoundary(next) {
-                        return (choice.text, 3600)
+                        return (choice.text, bonus)
                     }
                 }
             }
@@ -823,6 +826,15 @@ public struct Engine: Converter {
         "Swift", "Ruby", "Python", "JavaScript", "TypeScript", "Rust", "Kotlin", "Java", "Scala", "Clojure",
         "Elixir", "Erlang", "Haskell", "Perl", "PHP", "Zig", "Go", "SQL",
     ]
+    private static let writingMedia = programmingLanguages.union(["Markdown", "HTML", "CSS"])
+
+    private static func committedTechnicalTerm(in context: String) -> (name: String, particle: Character)? {
+        guard let particle = context.last, particle == "で" || particle == "の" else { return nil }
+        let name = context.dropLast().reversed().prefix {
+            $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_")
+        }
+        return (String(name.reversed()), particle)
+    }
 
     private func programmingNounBoundary(_ keys: [Character], after end: Int) -> Bool {
         if end == keys.count { return true }
@@ -914,6 +926,8 @@ public struct Engine: Converter {
         }
         let topics = dictionary == nil ? [] : Self.previousSentenceTopics(in: context)
         let usageContext = String(context.suffix(12))
+        let technicalTerm = Self.committedTechnicalTerm(in: context)
+        let writingMedium = technicalTerm.map { $0.particle == "で" && Self.writingMedia.contains($0.name) } == true
         var separatedGlides: Set<Int> = []
         let kana = reading(raw, keys: keys) { separatedGlides.insert($0) }
         let date = identifier == nil ? Self.spokenDate(kana) : nil
@@ -931,8 +945,12 @@ public struct Engine: Converter {
         var reachable = [Bool](repeating: !reachableOnly, count: n + 1)
         reachable[0] = true
         var cues: [Int: Cue] = [:]
-        if dictionary != nil, !context.isEmpty, keys.starts(with: "gennin"), Self.followsWrittenCauseCue(context) {
-            cues[0] = .cause
+        if dictionary != nil {
+            if let technicalTerm, technicalTerm.particle == "の", Self.programmingLanguages.contains(technicalTerm.name) {
+                cues[0] = .programmingLanguage
+            } else if !context.isEmpty, keys.starts(with: "gennin"), Self.followsWrittenCauseCue(context) {
+                cues[0] = .cause
+            }
         }
         func addLanguageCue(_ word: String, endingAt end: Int, in keys: [Character]) {
             guard dictionary != nil, end < keys.count, Self.programmingLanguages.contains(word),
@@ -1185,7 +1203,8 @@ public struct Engine: Converter {
                     }
                     var preference = matches.words.isEmpty ? nil : cue?.preferredVerb(kana)
                         ?? everydayPreference(for: kana, after: end, in: keys, cue: cue)
-                        ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext)
+                        ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext,
+                                          writingMedium: i == 0 && writingMedium)
                     if i == 0, !context.isEmpty, preference == nil, !hasUserOverride, identifier == nil, englishPrefixEnd == nil {
                         preference = compoundPreference(kana, words: matches.words, after: end, in: keys,
                                                         context: context, dictionary: lexicon, lookups: &lookups)
@@ -1218,7 +1237,8 @@ public struct Engine: Converter {
                         } else if i == 0, prefersYesterday, kana == "きのう", word.text == "昨日" {
                             bonuses.append((row.count, 1100))
                         } else if prefersType, word.text == "型" {
-                            bonuses.append((row.count, 3300))
+                            // A learned 方 can still win with the weaker committed clue.
+                            bonuses.append((row.count, i == 0 ? 1650 : 3300))
                         } else if let preference, word.text == preference.text {
                             bonuses.append((row.count, preference.bonus))
                         }

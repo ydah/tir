@@ -5,6 +5,7 @@ struct Usage {
     let requireBoth: Bool
     let orAtPhraseStart: Bool
     let atPhraseEnd: Bool
+    let afterWritingMedium: Bool
 
     func follows(_ prefix: String) -> Bool {
         guard let last = prefix.last else { return orAtPhraseStart }
@@ -88,13 +89,14 @@ struct Usage {
         var entries: [String: [Usage]] = [:]
         @inline(never) func prefer(_ kana: String, _ text: String, after left: [String] = [], before right: [String] = [],
                     endings: [String] = [""], requireBoth: Bool = false, orAtPhraseStart: Bool = false,
-                    atPhraseEnd: Bool = false) {
+                    atPhraseEnd: Bool = false, afterWritingMedium: Bool = false) {
             let byLast = Dictionary(grouping: left, by: { $0.last! })
             let byFirst = Dictionary(grouping: right, by: { $0.first! })
             for ending in endings {
                 entries[kana + ending, default: []].append(Usage(text: text + ending, left: byLast, right: byFirst,
                                                                requireBoth: requireBoth, orAtPhraseStart: orAtPhraseStart,
-                                                               atPhraseEnd: atPhraseEnd))
+                                                               atPhraseEnd: atPhraseEnd,
+                                                               afterWritingMedium: afterWritingMedium))
             }
         }
 
@@ -271,11 +273,13 @@ struct Usage {
         prefer("か", "書", after: ["名前を", "氏名を", "住所を", "文字を"], endings: godanK)
         let writingObjects = ["文章を", "手紙を", "日記を", "感想を", "解答を", "詩を", "原稿を", "本文を",
                               "コードを", "クエリを", "テストを", "testを", "issueを"]
-        prefer("かく", "書く", after: writingObjects, atPhraseEnd: true)
+        prefer("かく", "書く", after: writingObjects, atPhraseEnd: true, afterWritingMedium: true)
         prefer("かく", "書く", after: writingObjects,
-               before: ["こと", "ため", "つもり", "べき", "のを", "のが", "ので", "まえ"], requireBoth: true)
-        prefer("か", "書", after: writingObjects, endings: ["き", "い"])
-        prefer("かか", "書か", after: writingObjects, before: ["ない", "なかった", "ず", "なけれ"], requireBoth: true)
+               before: ["こと", "ため", "つもり", "べき", "のを", "のが", "ので", "まえ"],
+               requireBoth: true, afterWritingMedium: true)
+        prefer("か", "書", after: writingObjects, endings: ["き", "い"], afterWritingMedium: true)
+        prefer("かか", "書か", after: writingObjects, before: ["ない", "なかった", "ず", "なけれ"],
+               requireBoth: true, afterWritingMedium: true)
         prefer("そうさ", "捜査", after: [
             "じけんを", "けいさつが", "はんざいを", "けんさつが",
             "事件を", "警察が", "犯罪を", "検察が",
