@@ -157,6 +157,8 @@ public struct Composition: Sendable {
                 continue
             }
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
+            if editableWords == 2, part.raw == part.text, ["?", "!", "？", "！"].contains(part.text),
+               raw.count < Self.autoCommitLength { continue }
             if i + 1 == parts.endIndex, deferred?.changedBoundaries != true {
                 let unfinishedKana = part.text == "っ" || part.text == "ッ" ||
                     (part.raw.utf8.count == 3 && endsInKana(part.raw)
