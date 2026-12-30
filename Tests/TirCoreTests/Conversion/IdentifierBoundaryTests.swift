@@ -141,6 +141,47 @@ func liveConversionRestoresCompletedFileNames(eager: Bool, idleSearch: Bool) thr
     }
 }
 
+@Test(arguments: [false, true], [false, true])
+func keepsTrailingPunctuationAfterFiles(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    れ\t0\t0\t100\tれ
+    ば\t0\t0\t100\tば
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    ほん\t0\t0\t100\t本
+    よんだ\t0\t0\t100\t読んだ
+    ごはっと\t0\t0\t100\tご法度
+    だ\t0\t0\t100\tだ
+    """)
+    #expect(engine.candidates("honwoyonda.gohattoda.").first?.text == "本を読んだ。ご法度だ。")
+    let literal = [
+        "rebase.swift,", "rebase.swift.", "rebase.swift。", "rebase.swift、",
+        "src/rebase.swift.", "src/rebase.swift、", "rebase.swift.json.", ".env,", ".env.local.",
+    ]
+    for (raw, expected) in literal.map({ ($0, $0) }) + [
+        ("main.swiftwoyomu.", "main.swiftを読む。"),
+        ("lib/app.rbwoyomu.", "lib/app.rbを読む。"),
+        ("lib/app.gowoyomu.", "lib/app.goを読む。"),
+        ("main.goをyomu.", "main.goを読む。"),
+    ] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        for key in raw {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == expected)
+        var entered = session
+        #expect(entered.handle(.enter) == expected)
+        if expected.utf8.allSatisfy({ $0 < 128 }) {
+            #expect(session.handle(.space) == expected + " ")
+        } else {
+            #expect(session.handle(.space) == "")
+            #expect(session.handle(.enter) == expected)
+        }
+    }
+}
+
 @Test(arguments: [false, true], [
     "ZH", "ZK", "ZJ", "ZL", "Z-", "Z[", "Z]", "Zh", "zH", "zlib", "zlib.h", "zh-TW", "zh-CN", "z-test", "zlib2",
 ])
