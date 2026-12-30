@@ -27,6 +27,16 @@ import TirCore
     ("10.0.0.1nipingsuru", "10.0.0.1にpingする"),
     ("node.jswoyomu", "node.jsを読む"),
     ("vscodedekaku", "VSCodeで書く"),
+    ("gitlabdejissou", "GitLabで実装"),
+    ("bitbucketwotsukau", "Bitbucketを使う"),
+    ("verceldekaihatsu", "Vercelで開発"),
+    ("confluencewoyomu", "Confluenceを読む"),
+    ("Jiranoshigoto", "Jiraの仕事"),
+    ("jirawotsukau", "Jiraを使う"),
+    ("awsdekaihatsu", "AWSで開発"),
+    ("IMEdenyuuryoku", "IMEで入力"),
+    ("imewojissou", "IMEを実装"),
+    ("kyouhaDockerComposedekaihatsu", "今日はDocker Composeで開発"),
     ("kyouhadockercomposedekaihatsu", "今日はDocker Composeで開発"),
 ])
 func englishVocabularyInJapanese(keys: String, expected: String) {
@@ -39,6 +49,16 @@ func englishVocabularyInJapanese(keys: String, expected: String) {
     ("dockercompose", "Docker Compose"),
     ("rubyonrails", "Ruby on Rails"),
     ("nodejs", "Node.js"),
+    ("reactnative", "React Native"),
+    ("visualstudiocode", "Visual Studio Code"),
+    ("intellijidea", "IntelliJ IDEA"),
+    ("GitHubActions", "GitHub Actions"),
+    ("GitHubCopilot", "GitHub Copilot"),
+    ("ReactNative", "React Native"),
+    ("DockerCompose", "Docker Compose"),
+    ("RubyonRails", "Ruby on Rails"),
+    ("VisualStudioCode", "Visual Studio Code"),
+    ("IntelliJIDEA", "IntelliJ IDEA"),
 ])
 func productNamesInJapanese(keys: String, name: String) {
     var session = Composition(engine: Engine(), live: true)
@@ -55,12 +75,33 @@ func productNamesInJapanese(keys: String, name: String) {
     #expect(session.handle(.enter) == keys)
 }
 
+@Test(arguments: ["GitHubActionswotsukau()", "GitHubActionswotsukau.yml", "GitLabnotion"])
+func capitalizedProductsKeepCodeWhileTyping(keys: String) {
+    var session = Composition(engine: Engine(), live: true)
+    for key in keys { session.handle(.text(String(key))) }
+    #expect(session.marked == keys)
+    #expect(session.handle(.enter) == keys)
+}
+
+@Test func capitalizedProductsKeepLiteralChoices() {
+    let keys = "GitHubActionswoyomu"
+    var session = Composition(engine: Engine(), live: true)
+    session.preferences = [keys: ["GitHubActionsを読む": 800]]
+    for key in keys { session.handle(.text(String(key))) }
+    #expect(session.handle(.space) == "")
+    #expect(session.marked == "GitHubActionsを読む")
+    #expect(session.choices.contains("GitHub Actionsを読む"))
+    session.handle(.function(10))
+    #expect(session.handle(.enter) == keys)
+}
+
 @Test func productNamesRespectUserDictionary() throws {
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
     try "githubactions\t社内CI\n".write(to: file, atomically: true, encoding: .utf8)
     let engine = try Engine(dictionary: nil, userDictionary: file)
     #expect(engine.candidates("githubactionswotsukau").first?.text == "社内CIを使う")
+    #expect(engine.candidates("GitHubActionswotsukau").first?.text == "社内CIを使う")
 }
 
 @Test func registeredTechnicalIdentifiersRespectLiteralBoundaries() throws {
@@ -194,7 +235,10 @@ func productNamesKeepCodeUnspaced(keys: String) {
 }
 
 @Test(arguments: ["iPhone", "macOSwoqzx", "autoCommit", "githubActions", "node.js",
-                  "githubactions.yml", "https://github.com/dockercompose"])
+                  "githubactions.yml", "https://github.com/dockercompose", "GitHubActions",
+                  "GitHubActionswo", "GitHubActionswo..", "GitHubActionsnote", "GitHubActionsnotion",
+                  "GitHubActionswoqzx", "GitHubActionsWotsukau", "GitHubActionswotsukau()",
+                  "GitHubActionswotsukau.yml", "src/GitHubActions.swift", "https://github.com/GitHubActionswotsukau"])
 func englishVocabularyKeepsLiteralInput(keys: String) {
     #expect(Engine().candidates(keys).first?.text == keys)
 }
@@ -217,6 +261,12 @@ func englishVocabularyKeepsLiteralInput(keys: String) {
     ("mise", "みせ"),
     ("deno", "での"),
     ("hanami", "はなみ"),
+    ("ime", "いめ"),
+    ("ime-ji", "いめーじ"),
+    ("imewo", "いめを"),
+    ("jira", "じら"),
+    ("jirai", "じらい"),
+    ("kujiranoniku", "くじらのにく"),
     ("rake", "らけ"),
     ("pinku", "ぴんく"),
     ("darakenoshigoto", "だらけのしごと"),

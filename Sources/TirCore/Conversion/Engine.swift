@@ -130,6 +130,9 @@ public struct Engine: Converter {
 
     static func isPreviewFragment(_ segment: Segment) -> Bool {
         if segment.text == "っ" || segment.text == "ッ" { return true }
+        // A later filename extension or call can still make the entire identifier literal.
+        if let first = segment.raw.utf8.first, (65...90).contains(first),
+           productIdentifiers[segment.raw] == segment.text { return true }
         return segment.raw == segment.text
             && segment.raw.utf8.allSatisfy { (65...90).contains($0) || (97...122).contains($0) }
             && englishWords[segment.raw.lowercased()] == nil
@@ -536,6 +539,7 @@ public struct Engine: Converter {
             }
             for word in Self.identifierWords[raw[start], default: []] where raw[start...].starts(with: word) {
                 let end = start + word.count
+                if Self.productIdentifiers[word] != nil, !Self.hasProductSuffix(raw[end...]) { continue }
                 if Self.englishWords[word.lowercased()]?.text != word {
                     guard end < raw.count else { continue }
                     if start > 0 {
@@ -1057,6 +1061,9 @@ public struct Engine: Converter {
                            && keys[identifier].contains(where: \.isLetter)) {
                         addUserWords(String(keys[identifier]), endingAt: identifier.upperBound)
                     }
+                    if identifier.upperBound < n, let product = Self.productIdentifiers[word], product != word {
+                        add(identifier.upperBound, Word(text: product, cost: 0))
+                    }
                     add(identifier.upperBound, Word(text: word, cost: 0))
                     addLanguageCue(word, endingAt: identifier.upperBound, in: keys)
                 }
@@ -1088,13 +1095,16 @@ public struct Engine: Converter {
                         ? String(decoding: bytes.dropFirst(i).prefix(length), as: UTF8.self)
                         : String(keys[i..<end])
                     if englishLengths & bit != 0, let word = Self.englishWords[key],
-                       !Self.productKeys.contains(key) || (raw[i..<end].elementsEqual(key)
-                           && productBoundary(keys, at: end)) {
+                       !Self.productKeys.contains(key) || (productBoundary(keys, at: end)
+                           && (end == n || !raw[end].isUppercase)
+                           && (raw[i..<end].elementsEqual(key) || raw[i..<end].elementsEqual(word.text))) {
                         let uppercase = raw[i].isUppercase
                         if uppercase || (!Self.romajiEnglish.whole.contains(key)
                             && !Self.continuesKana(key, at: i, end: end, in: keys))
                             || (i == 0 && end < n && key == "rake"
-                                && particleBody(raw[end..<n])?.isEmpty == false) {
+                                && particleBody(raw[end..<n])?.isEmpty == false)
+                            || (i == 0 && end < n && Self.productKeys.contains(key)
+                                && Self.hasProductSuffix(raw[end..<n])) {
                             let bonus = uppercase || (i == 0 && context.last?.isASCII == true) ? 500 : 0
                             let noun = key == "ai" && !uppercase ? aiNoun : nil
                             let ambiguityCost = noun == nil ? 0 : 500
@@ -1652,9 +1662,22 @@ public struct Engine: Converter {
         ("dockercompose", "Docker Compose"),
         ("rubyonrails", "Ruby on Rails"),
         ("nodejs", "Node.js"),
-    ]
+        ("reactnative", "React Native"),
+        ("visualstudiocode", "Visual Studio Code"),
+        ("intellijidea", "IntelliJ IDEA"),
+    ] + ["GitLab", "Bitbucket", "Vercel", "Confluence", "Jira", "AWS", "IME"].map { ($0.lowercased(), $0) }
+    private static let productIdentifiers = Dictionary(uniqueKeysWithValues: products.map {
+        ($0.text.filter { $0 != " " }, $0.text)
+    })
     private static let productKeys = Set(products.map(\.key))
     private static let englishEntries = english.map { (key: $0.lowercased(), text: $0) } + products
+
+    private static func hasProductSuffix(_ input: ArraySlice<Character>) -> Bool {
+        // The built-in romaji table keeps dictionary-specific mappings from reading code as kana.
+        guard let body = Engine().particleBody(input), body.count >= 2,
+              body.prefix(2).allSatisfy(\.isLetter), !body.contains(where: \.isASCII) else { return false }
+        return englishWords[String(input)] == nil
+    }
 
     private func productBoundary(_ keys: [Character], at end: Int) -> Bool {
         if end == keys.count { return true }
@@ -1665,7 +1688,7 @@ public struct Engine: Converter {
 
     private static let identifierWords = Dictionary(grouping: english.map { word in
         word.contains(where: \.isUppercase) ? word : word.prefix(1).uppercased() + word.dropFirst()
-    }, by: { $0[$0.startIndex] })
+    } + productIdentifiers.keys, by: { $0[$0.startIndex] })
 
     private static func continuesKana(_ key: String, at start: Int, end: Int, in keys: [Character]) -> Bool {
         guard end < keys.count, let offset = Self.romajiEnglish.pending[key] else { return false }
@@ -1678,7 +1701,7 @@ public struct Engine: Converter {
         // The installed romaji table also maps these abbreviations to kana.
         var whole: Set<String> = ["ci", "qa"]
         var pending: [String: Int] = [:]
-        for word in additionalEnglish where word.count <= 6 {
+        for word in additionalEnglish + products.map(\.text) where word.count <= 6 {
             let key = word.lowercased()
             let keys = Array(key)
             var i = 0
