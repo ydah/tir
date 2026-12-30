@@ -1016,9 +1016,14 @@ public struct Composition: Sendable {
             guard Self.hasSpokenClockPrefix(kana) else { return [] }
             for marker in kana.matches(of: /じ|はん|[ふぷ]ん/).reversed() {
                 let end = marker.range.upperBound
-                let times = Self.clockChoices(String(kana[..<end]))
+                var times = Self.clockChoices(String(kana[..<end]))
                 guard !times.isEmpty else { continue }
-                let tail = kana[end...]
+                var tail = kana[end...]
+                if let qualifier = Engine.clockQualifier(tail) {
+                    guard !raw.contains(where: \.isUppercase) else { return [] }
+                    times = times.map { $0 + qualifier.text }
+                    tail = qualifier.tail
+                }
                 if tail.isEmpty { return times }
                 let particle = [tail.prefix(2), tail.prefix(1)].first { Engine.isParticle(String($0)) }
                 let followsParticle = particle.map { tail.dropFirst($0.count).first != "ー" } ?? false

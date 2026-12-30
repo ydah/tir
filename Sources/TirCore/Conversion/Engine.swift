@@ -408,8 +408,12 @@ public struct Engine: Converter {
 
     private func particleBody(_ input: ArraySlice<Character>,
                               particles: [String] = Self.japaneseParticles) -> Substring? {
-        guard let kana = japaneseReading(input),
-              let particle = particles.first(where: { kana.hasPrefix($0) }) else { return nil }
+        guard let kana = japaneseReading(input) else { return nil }
+        return Self.particleBody(kana[...], particles: particles)
+    }
+
+    private static func particleBody(_ kana: Substring, particles: [String] = Self.japaneseParticles) -> Substring? {
+        guard let particle = particles.first(where: { kana.hasPrefix($0) }) else { return nil }
         return kana.dropFirst(particle.count)
     }
 
@@ -725,12 +729,34 @@ public struct Engine: Converter {
         return match
     }
 
-    private func clockPrefix(_ input: String, raw: [Character]) -> Range<Int>? {
+    static func clockQualifier(_ suffix: Substring) -> (text: String, tail: Substring)? {
+        let text: String
+        switch suffix.prefix(2) {
+        case "ごろ": text = "ごろ"
+        case "まえ": text = "前"
+        case "すぎ": text = "過ぎ"
+        default: return nil
+        }
+        let tail = suffix.dropFirst(2)
+        if !tail.allSatisfy({ "。、！？!?".contains($0) }) {
+            guard let body = particleBody(tail, particles: ["に", "から", "まで"]),
+                  body.first != "ー", body.first != "ん", body.first != "っ" else { return nil }
+        }
+        return (text, tail)
+    }
+
+    private func clockPrefix(_ input: String, raw: [Character], keys: [Character]) -> (range: Range<Int>, text: String)? {
         guard let time = Self.numericTime(input) else { return nil }
-        let suffix = raw[time.end...]
-        guard !suffix.dropLast().contains("."),
-              let body = particleBody(suffix),
+        let inputTail = raw[time.end...]
+        guard !inputTail.isEmpty, !inputTail.dropLast().contains("."), let kana = japaneseReading(inputTail) else { return nil }
+        let qualifier = Self.clockQualifier(kana[...])
+        let tail = qualifier?.tail ?? kana[...]
+        guard let end = consumeKana(kana[..<tail.startIndex], in: keys, at: time.end) else { return nil }
+        let clock = (0..<end, String(raw[..<time.end]) + (qualifier?.text ?? ""))
+        if qualifier != nil, tail.allSatisfy(\.isPunctuation) { return clock }
+        guard let body = Self.particleBody(tail),
               body.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return nil }
+        let suffix = raw[end...]
         if suffix.first?.isASCII == true {
             let continuation = body.prefix(while: \.isLetter)
             guard body.first != "ん", body.first != "っ",
@@ -740,7 +766,7 @@ public struct Engine: Converter {
                 if word == "noon" || Self.isPreviewEnglishWord(word[...]) { return nil }
             }
         }
-        return 0..<time.end
+        return clock
     }
 
     private func identifier(in raw: [Character], keys: [Character], mixedCase: Bool) -> Range<Int>? {
@@ -1294,8 +1320,8 @@ public struct Engine: Converter {
         let registeredIdentifier = hasUserEntries && !lowercaseLetters && callIdentifier == nil && n <= Self.conversionLimit
             ? registeredIdentifier(in: raw, keys: keys, mixedCase: mixedCase,
                                    inferredIdentifier: inferredIdentifier) : nil
-        let clock = lowercaseLetters || n > Self.conversionLimit ? nil : clockPrefix(input, raw: raw)
-        let identifier = registeredIdentifier ?? inferredIdentifier ?? clock
+        let clock = lowercaseLetters || n > Self.conversionLimit ? nil : clockPrefix(input, raw: raw, keys: keys)
+        let identifier = registeredIdentifier ?? inferredIdentifier ?? clock?.range
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         let uppercasePunctuation = n == 2 && raw[0] == "Z" && ".,".contains(raw[1])
         let symbolSlash = input == "z/" && hasRomajiPair("z", "/")
@@ -1385,7 +1411,7 @@ public struct Engine: Converter {
             }
             if let identifier = identifier ?? sentenceProducts.first, identifier.contains(i) {
                 if i == identifier.lowerBound {
-                    let word = String(raw[identifier])
+                    let word = clock?.text ?? String(raw[identifier])
                     if hasUserEntries,
                        identifier == shortcutIdentifier || identifier == callIdentifier || (identifier.count <= 32
                            && keys[identifier].allSatisfy(Self.isLiteralIdentifierKey)
