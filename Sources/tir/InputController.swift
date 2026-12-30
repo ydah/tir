@@ -94,9 +94,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
             switch action {
             case .input(let key):
                 if isProtected, state.commitsBeforeTyping(key), permitsPersonalization {
-                    _ = input(.enter, client, isProtected: true)
-                    guard permitsClientInput() else { return false }
-                    return input(key, client, isProtected: !allowed)
+                    return input(.enter, client, isProtected: true, then: key)
                 }
                 return input(key, client, isProtected: isProtected)
             case .undo:
@@ -125,7 +123,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         }
     }
 
-    private func input(_ key: Key, _ client: IMKTextInput, isProtected: Bool) -> Bool {
+    private func input(_ key: Key, _ client: IMKTextInput, isProtected: Bool, then nextKey: Key? = nil) -> Bool {
         let raw = state.raw
         let proofreading = state.isProofreading
         privateDraft = isProtected
@@ -150,14 +148,22 @@ final class InputController: IMKInputController, @unchecked Sendable {
         if state.lazyChoices.isEmpty || state.raw != raw || key == .escape || key == .backspace { notes.removeAll() }
         if state.raw.isEmpty || !committed.isEmpty { replacing = nil }
         if !committed.isEmpty {
+            let generation = state.generation
             client.insertText(committed, replacementRange: noRange)
-            if allowed {
+            guard state.generation == generation, self.client() === client as AnyObject else {
+                return nextKey == nil
+            }
+            if !isProtected, allowed {
                 personalization = .active
                 let end = state.raw.isEmpty || surroundingText.isRestricted ? client.selectedRange().location : NSNotFound
                 last = state.raw.isEmpty && !proofreading ? (raw, committed, end) : nil
                 surroundingText.recordInsertion(committed, endingAt: end)
                 state.context = String(committed.suffix(48))
             }
+        }
+        if let nextKey {
+            guard permitsClientInput() else { return false }
+            return input(nextKey, client, isProtected: !permitsPersonalization)
         }
         if !state.raw.isEmpty || (committed.isEmpty && !raw.isEmpty) { render(client) }
         else { panel.hide() }
