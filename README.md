@@ -35,7 +35,7 @@ swift run -c release tir-dev type --live kyouhagithubnipushshita
 
 ### 公開辞書を使う
 
-上の例は小さな内蔵辞書だけで試せます。もっと多くの言葉を変換するには、[Mozcの公開辞書](https://github.com/google/mozc/tree/master/src/data/dictionary_oss)をダウンロードして、tir用の辞書を作ります。
+上の例は小さな内蔵辞書だけで試せます。もっと多くの言葉を変換するには、[Mozcの公開辞書](https://github.com/google/mozc/tree/83e3c2bc7dd937cdfaeefc12dffce68a1e4a58bb/src/data/dictionary_oss)をダウンロードして、tir用の辞書を作ります。
 
 ```sh
 Data/fetch.sh
@@ -43,7 +43,7 @@ swift run -c release tir-dev dict build
 swift run -c release tir-dev type lib/app.rbwoyomu
 ```
 
-以前作った辞書も使えます。「交通」を確定してから `kikan` で「機関」を出すなど、複合語を分けて変換するには、`swift run -c release tir-dev dict build` で辞書を作り直してください。Macの入力ソースとして使っている場合は、続けて [tirを再インストール](#macの入力ソースに追加する)します。
+以前作った辞書も使えます。複合語を分けて変換したり、読みを間違えたときに正しい表記を選んだりするには、上の `Data/fetch.sh` と `swift run -c release tir-dev dict build` をもう一度実行してください。Macの入力ソースとして使っている場合は、続けて [tirを再インストール](#macの入力ソースに追加する)します。
 
 ## どんな変換ができるか
 
@@ -58,6 +58,8 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `/usr/local/binwomiru` | /usr/local/binを見る |
 | `localhostdeugoku` | localhostで動く |
 | `githubactionswotsukau` | GitHub Actionsを使う |
+| `ReactNativewotsukau` | React Nativeを使う |
+| `gitlabwotsukau` | GitLabを使う |
 | `dockercomposewotsukau` | Docker Composeを使う |
 | `rubyonrailswotsukau` | Ruby on Railsを使う |
 | `nodejswotsukau` | Node.jsを使う |
@@ -71,7 +73,9 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `rubocopdejissou` | RuboCopで実装 |
 | `kekkawolog/test.lognihakidasu` | 結果をlog/test.logに吐き出す |
 
-製品名は小文字で続けて打つと、空白やピリオドが入ります。途中まで打ってTabで補完することもできます。たとえば `githubcop` に続けてTabを押すと「GitHub Copilot」が確定します。
+製品名は空白やピリオドを省いて打てます。助詞を続けるときは、大文字を交ぜて `GitHubActionswotsukau` と打っても「GitHub Actionsを使う」になります。
+
+途中まで打ってTabで補完することもできます。たとえば `githubcop` に続けてTabを押すと「GitHub Copilot」が確定します。
 
 隣り合う2文字を逆に打ったときも、Tabで直せます。たとえば `dokcercompose` と打ってTabを押すと「Docker Compose」が確定します。対象は英小文字4〜32文字で、通常の補完候補がなく、訂正先が1つに決まるときです。
 
@@ -93,10 +97,11 @@ URLやメールアドレスの後ろに日本語を続けるときは、区切�
 | `kaminichikau` | 神に誓う |
 | `kamiwosukoshikiru` | 髪を少し切る |
 | `kazewosugunaosu` | 風邪をすぐ治す |
+| `kanjihenkannoseido` | 漢字変換の精度 |
 
 「銀行に」を先に確定してから `tsutomeru` と打っても「勤める」を優先します。
 
-公開辞書を使うと、同じ `kaku` でも「手紙を」や「Swiftで」の後は「書く」、「地図を」の後は「描く」が第一候補になります。「Swiftの」の後の `kata` は「型」、「Rubyの」の後の `koudo` は「コード」です。
+公開辞書を使うと、「交通」を確定してから `kikan` と打っても「機関」が出ます。同じ `kaku` でも「手紙を」や「Swiftで」の後は「書く」、「地図を」の後は「描く」が第一候補になります。「Swiftの」の後の `kata` は「型」、「Rubyの」の後の `koudo` は「コード」です。
 
 直前の文に出てきた漢字2文字以上の言葉は、次の文の冒頭でも優先します。たとえば `koushou` の第一候補は通常「交渉」ですが、「新しい校章を決めた。次の」に続けて打つと「校章」になります。改行したときや、入力がユーザー辞書に一致するときは、この優先処理を行いません。
 
@@ -129,6 +134,12 @@ URLやメールアドレスの後ろに日本語を続けるときは、区切�
 隣のキーを押したときも、`ohayougozaimasy` と打ってSpace、`2` の順に押すと「おはようございます」を選べます。
 
 「よろしくお願いします」「お疲れ様です」などの定型句だけを英小文字で打ったときに、打ち間違いを1か所まで補います。対象は隣り合う2文字の入れ替わり、QWERTY配列で隣の英字キーを押した場合、母音の抜け・重複です。第1候補は変わりません。
+
+### 読みを間違えたときに表記を選ぶ
+
+公開辞書を使うと、たとえば「体育」を `taiku` と打っても、Space、`2` の順に押して「体育」を選べます。第一候補は「体躯」のままです。
+
+同じように、`shijutsu` なら「施術」の次に「手術」、`kaishaku` なら「解釈」の次に「会釈」が出ます。[Mozcの読み補正表](https://github.com/google/mozc/blob/83e3c2bc7dd937cdfaeefc12dffce68a1e4a58bb/src/data/dictionary_oss/reading_correction.tsv)にある語を、助詞などを付けずに単独で変換したときに候補を追加します。
 
 ### 記号や絵文字を入力する
 
