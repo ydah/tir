@@ -905,11 +905,11 @@ public struct Engine: Converter {
         func isPair(_ text: String) -> Bool {
             text.utf8.count <= 8 && text.unicodeScalars.count == 2 && text.unicodeScalars.allSatisfy(\.properties.isIdeographic)
         }
-        guard words.count > 1, (6...24).contains(kana.utf8.count),
-              kana.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
-              compoundBoundary(after: end, in: keys) else { return nil }
+        guard words.count > 1, (6...24).contains(kana.utf8.count) else { return nil }
         let tail = context.unicodeScalars.suffix(2)
         guard tail.count == 2, tail.allSatisfy(\.properties.isIdeographic),
+              kana.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
+              compoundBoundary(after: end, in: keys),
               let start = tail.startIndex.samePosition(in: context),
               words.contains(where: { isPair($0.text) }),
               words.dropFirst().contains(where: { $0.text != words[0].text }) else { return nil }
@@ -1596,7 +1596,7 @@ public struct Engine: Converter {
                         preference = compoundPreference(kana, words: matches.words, after: end, in: keys,
                                                         context: context, dictionary: lexicon, lookups: &lookups)
                     }
-                    if kana == "けんしん", let preference, preference.text == "健診",
+                    if let preference, preference.text == "健診", kana == "けんしん",
                        !matches.words.contains(where: { $0.text == preference.text }),
                        let exam = matches.words.first(where: { $0.text == "検診" }) {
                         let checkup = Word(text: preference.text, cost: exam.cost, left: exam.left, right: exam.right)
@@ -1610,7 +1610,7 @@ public struct Engine: Converter {
                     }
                     let prefersType = programmingNoun && kana == "かた" && keys[i..<end].elementsEqual("kata")
                     var prefersMeet = false
-                    if kana == "あい", end < n {
+                    if end + 1 < n, !matches.words.isEmpty, kana == "あい" {
                         let (next, length) = romaji.step(keys, at: end, final: true)
                         let following = end + length
                         prefersMeet = next == "た" && following < n && romaji.step(keys, at: following, final: true).0 == "い"
