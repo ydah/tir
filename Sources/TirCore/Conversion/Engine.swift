@@ -21,7 +21,13 @@ public struct Engine: Converter {
             }
         }
         if let userDictionary {
-            let contents = try String(contentsOf: userDictionary, encoding: .utf8)
+            let data = try Data(contentsOf: userDictionary)
+            let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+            guard !utf16 || data.count.isMultiple(of: 2),
+                  let contents = String(data: data, encoding: utf16 ? .utf16 : .utf8),
+                  !contents.utf8.contains(0) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             for line in contents.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
                 let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
                 guard fields.count >= 2, !fields[0].isEmpty, !fields[1].isEmpty else {
