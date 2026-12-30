@@ -923,6 +923,24 @@ public struct Composition: Sendable {
         "はくしゅ": ["👏"],
     ]
 
+    private mutating func ambiguousFileChoice() -> String? {
+        guard raw.utf8.dropLast().contains(UInt8(ascii: ".")), raw.count <= Engine.conversionLimit,
+              engine.previewFile(in: raw, includingIncomplete: false) == nil else { return nil }
+        if raw.last == "." {
+            let clause = String(raw.dropLast())
+            if let file = engine.previewFile(in: clause, includingIncomplete: false),
+               let candidate = ranked(clause).first(where: { $0.segments.first?.raw.count == file.upperBound }) {
+                return candidate.text + engine.reading(".")
+            }
+        }
+        guard let parts = paths.first?.segments,
+              let dot = parts.firstIndex(of: Segment(raw: ".", text: "。")),
+              dot + 2 < parts.count, Engine.isParticle(parts[dot + 2].text) else { return nil }
+        let filename = parts.prefix(dot + 2).map(\.raw).joined()
+        guard engine.previewFile(in: filename, includingIncomplete: false) == 0..<filename.count else { return nil }
+        return filename + parts.dropFirst(dot + 2).map(\.text).joined()
+    }
+
     private mutating func choose() {
         let reading = engine.reading(raw)
         let symbols = Self.symbolChoices[reading] ?? []
@@ -931,16 +949,9 @@ public struct Composition: Sendable {
         if let phrase = Self.phraseChoice(raw), !paths.contains(where: { $0.text == phrase }) {
             values.append(phrase)
         }
-        if raw.last == ".", raw.dropLast().contains("."), raw.count <= Engine.conversionLimit,
-           engine.previewFile(in: raw, includingIncomplete: false) == nil {
-            let clause = String(raw.dropLast())
-            if let file = engine.previewFile(in: clause, includingIncomplete: false),
-               let candidate = ranked(clause).first(where: { $0.segments.first?.raw.count == file.upperBound }) {
-                let text = candidate.text + engine.reading(".")
-                if !values.contains(text) && !paths.prefix(Self.pageSize).contains(where: { $0.text == text }) {
-                    values.append(text)
-                }
-            }
+        if let file = ambiguousFileChoice(),
+           !values.contains(file), !paths.prefix(Self.pageSize).contains(where: { $0.text == file }) {
+            values.append(file)
         }
         let spellings = engine.readingCorrections(reading, for: raw)
         for text in spellings where !values.contains(text) && !paths.prefix(Self.pageSize).contains(where: { $0.text == text }) {
