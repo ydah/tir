@@ -729,8 +729,17 @@ public struct Engine: Converter {
         guard let time = Self.numericTime(input) else { return nil }
         let suffix = raw[time.end...]
         guard !suffix.dropLast().contains("."),
-              let body = particleBody(suffix, particles: ["に", "から", "まで", "で", "の", "は"]),
+              let body = particleBody(suffix),
               body.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return nil }
+        if suffix.first?.isASCII == true {
+            let continuation = body.prefix(while: \.isLetter)
+            guard body.first != "ん", body.first != "っ",
+                  !(suffix.starts(with: "mo") && Self.isParticle(String(continuation))) else { return nil }
+            if continuation.count > 1 {
+                let word = String(suffix).trimmingCharacters(in: .punctuationCharacters)
+                if word == "noon" || Self.englishWords[word] != nil { return nil }
+            }
+        }
         return 0..<time.end
     }
 
