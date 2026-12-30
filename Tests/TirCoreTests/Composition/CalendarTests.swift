@@ -107,6 +107,13 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
         ("gogosanjihan", ["午後3時半", "15:30"]),
         ("nijijuugofun", ["2時15分", "02:15"]),
         ("juuhachijigofun", ["18時5分", "18:05"]),
+        ("gogosanjigoro", ["午後3時ごろ", "15:00ごろ"]),
+        ("gogosanjigoroni", ["午後3時ごろに", "15:00ごろに"]),
+        ("gogosanjigoroniiku", dictionary ? ["午後3時ごろに行く", "15:00ごろに行く"] : ["午後3時ごろにいく", "15:00ごろにいく"]),
+        ("gozenhachijimae", ["午前8時前", "08:00前"]),
+        ("gozenhachijimaeni", ["午前8時前に", "08:00前に"]),
+        ("gogosanjihansugi", ["午後3時半過ぎ", "15:30過ぎ"]),
+        ("gogosanjigofungoro.", ["午後3時5分ごろ。", "15:05ごろ。"]),
         ("gozenhachijikara", ["午前8時から", "08:00から"]),
         ("gozenichijidesu", ["午前1時です", "01:00です"]),
         ("gojihan.", ["5時半。", "05:30。"]),
@@ -138,6 +145,8 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
     for keys in ["gojini", "gozenhachijikan", "gogosanjinifunkan", "gogosanjinijuugofunkan",
                  "gogosanjinifunjuubyou", "gogosanjinijuppunkannoshigoto",
                  "gogosanjinijuuppunkan", "gogosanjihachijuuppunkan",
+                 "gogosanjimaegami", "gogosanjisugimoto", "gogosanjiSUGI", "gogosanjigoronintendo",
+                 "gogosanjigorogoro", "gogosanjimaeda", "gogosanjisugiru", "gogosanjigoro.io",
                  "gogosanjini.io", "gogosanjini.ai.", "gogosanjini.java", "gogosanjini.md",
                  "gogosanjini/foo", "gogosanjini-foo", "https://gogosanji.net"] {
         var session = Composition(engine: engine, live: live)

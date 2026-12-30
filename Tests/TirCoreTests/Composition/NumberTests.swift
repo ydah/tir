@@ -46,6 +46,9 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
         ("12:30wosugita", "12:30をすぎた"), ("8:05ga", "8:05が"), ("8:05he", "8:05へ"),
         ("8:05mo", "8:05も"), ("8:05tonatta", "8:05となった"), ("8:05node", "8:05ので"),
         ("8:05のおん", "8:05のおん"),
+        ("8:05goro", "8:05ごろ"), ("8:05goroni", "8:05ごろに"), ("08:05mae", "08:05前"),
+        ("8:05gorokarakaigi", "8:05ごろから会議"), ("8:05suginiatsumaru", "8:05過ぎに集まる"),
+        ("8:05maeni.", "8:05前に。"), ("8:05sugi", "8:05過ぎ"), ("8:05すぎから", "8:05過ぎから"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
@@ -67,6 +70,8 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
 @Test func numericTimesDoNotSplitLiteralTokens() {
     let engine = Engine()
     for raw in ["8:05", "12:00:10kara", "24:00ni", "9:65made", "1:200ni", "1:3ni", "１２:３０ni",
+                "7:05maegami", "7:05sugimoto", "7:05goroutine", "7:05SUGI", "7:05goroni-foo",
+                "24:05goro", "7:60mae", "7:05maeda", "7:05sugita", "7:05gorogoro", "7:05goro.md",
                 "localhost:8080", "https://host:12:30kara", "7:05AM", "7:05mode", "7:05Ni", "7:05ni.md",
                 "7:05ni.go", "7:05kara@a.jp", "7:05ni/", "7:05kara10:30made", "7:05-8:05"] {
         #expect(engine.candidates(raw).map(\.text) == [raw], "\(raw)")
