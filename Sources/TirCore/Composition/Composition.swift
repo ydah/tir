@@ -945,12 +945,37 @@ public struct Composition: Sendable {
         return filename + particle + parts.dropFirst(dot + 2).map(\.text).joined()
     }
 
+    private func calendarChoices(for reading: String) -> [String] {
+        let exact = Self.calendarChoices(reading)
+        guard exact.isEmpty, reading.contains("じ"), let first = paths.first else { return exact }
+        func clocks(_ kana: String) -> [String] {
+            guard let match = kana.wholeMatch(of: /(.+(?:じ|はん|[ふぷ]ん))((?:に(?!ふん|じゅ)|から|まで|です).*|[。、！？!?]+)/) else {
+                return kana == reading ? [] : Self.clockChoices(kana)
+            }
+            let tail = match.2
+            let times = Self.clockChoices(String(match.1))
+            guard !times.isEmpty, tail.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return [] }
+            if first.text == reading { return times.map { $0 + tail } }
+            let parts = first.segments
+            for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
+                let suffix = parts[i...]
+                if engine.reading(suffix.map(\.raw).joined()) == tail {
+                    let text = suffix.map(\.text).joined()
+                    return times.map { $0 + text }
+                }
+            }
+            return []
+        }
+        let choices = clocks(reading)
+        if choices.isEmpty, reading.hasPrefix("ごぜ"), let prefix = raw.prefixMatch(of: /(?i)gozenn?(?=[aiueoy])/) {
+            return clocks(engine.reading("gozen'" + raw[prefix.range.upperBound...]))
+        }
+        return choices
+    }
+
     private mutating func choose() {
         let reading = engine.reading(raw)
-        var calendar = Self.calendarChoices(reading)
-        if calendar.isEmpty, let prefix = raw.prefixMatch(of: /(?i)gozenn?(?=[aiueoy])/) {
-            calendar = Self.clockChoices(engine.reading("gozen'" + raw[prefix.range.upperBound...]))
-        }
+        let calendar = calendarChoices(for: reading)
         let symbols = Self.symbolChoices[reading] ?? []
         var values = (calendar + Self.numberChoices(raw) + symbols)
             .filter { $0 != paths.first?.text }
