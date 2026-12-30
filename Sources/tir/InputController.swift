@@ -29,12 +29,13 @@ final class InputController: IMKInputController, @unchecked Sendable {
         return engine
     }()
     private lazy var state: Composition = {
-        personalizationActive = false
+        personalization = .inactive
         return Composition(engine: engine, live: Self.settings.live == true,
                            autoCommit: Self.settings.autoCommit ?? true,
                            eagerPreviewCandidates: Self.settings.neural == true)
     }()
-    private var personalizationActive: Bool? // nil before the first use of state
+    private enum Personalization { case uninitialized, inactive, active }
+    private var personalization = Personalization.uninitialized
     private lazy var panel = CandidatePanel()
     private let assistant = Assistant()
     private var ranking: Task<Void, Never>?
@@ -57,8 +58,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
     private func discardPersonalization() -> Bool {
         last = nil
         notes.removeAll()
-        guard personalizationActive == true else { return false }
-        personalizationActive = false
+        guard personalization == .active else { return false }
+        personalization = .inactive
         return state.discardPersonalization()
     }
 
@@ -109,7 +110,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
     private func input(_ key: Key, _ client: IMKTextInput) -> Bool {
         let raw = state.raw
         if raw.isEmpty, !state.isDirect, allowed, case .text = key {
-            personalizationActive = true
+            personalization = .active
             state.sessionLearning = Self.settings.sessionLearning == true
             state.preferences = Self.preferences
             state.context = preceding(client, count: 48)?.0 ?? String((last?.text ?? "").suffix(48))
@@ -128,7 +129,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         if !committed.isEmpty {
             client.insertText(committed, replacementRange: noRange)
             if allowed {
-                personalizationActive = true
+                personalization = .active
                 last = state.raw.isEmpty ? (raw, committed, client.selectedRange().location) : nil
                 state.context = String(committed.suffix(48))
             }
@@ -193,7 +194,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
     }
 
     private func run(_ request: Request, delay: Duration = .zero, original: (String, Int)? = nil) {
-        personalizationActive = true
+        personalization = .active
         let generation = state.generation
         assistant.start(request, delay: delay, allowed: { [weak self] in
             self?.allowed == true && self?.state.generation == generation
@@ -234,7 +235,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         guard Thread.isMainThread else { return }
         commitComposition(sender)
         MainActor.assumeIsolated {
-            if personalizationActive != nil { state.reset() }
+            if personalization != .uninitialized { state.reset() }
             discardPersonalization()
             replacing = nil
         }

@@ -151,7 +151,6 @@ public struct Composition: Sendable {
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
         }
-        // The verb can change the modifier's spelling even when the noun is already stable.
         let clueWord = if word + 1 == boundary, word >= 2, Engine.isParticle(parts[word - 1].text),
                           Usage.modifiers.contains(engine.reading(parts[word].raw)) {
             word - 2
@@ -199,7 +198,6 @@ public struct Composition: Sendable {
                 let fragments = tail.dropLast(tail.last.map(Engine.isPreviewFragment) == true ? 1 : 0)
                 let pending = fragments.count == 2 && fragments.last?.text.last == "っ" &&
                     stem.text == engine.reading(stem.raw)
-                // A kanji conversion can disguise the unfinished end of a compound.
                 if pending || (tail.count == 2 && tail.contains { part in
                     part.text.unicodeScalars.contains { $0.properties.isIdeographic }
                 }) {
@@ -210,7 +208,6 @@ public struct Composition: Sendable {
                 }
             } else if tail.count == 2, boundary == word + 2, Engine.isParticle(parts[word + 1].text),
                       engine.joinsPreviewWord(tail.map(\.raw).joined(), appending: text, lookups: &lookups) {
-                // Two provisional morae after a particle can finish a word that changes its context.
                 return stableCount
             }
         }
@@ -452,7 +449,6 @@ public struct Composition: Sendable {
               best.segments[index].raw == fixed[index].raw,
               best.segments[(index + 1)...] == current[(index + 1)...] else { return nil }
 
-        // Only switch between a word and its reading. Keep an established choice between homophones.
         let reading = engine.reading(fixed[index].raw)
         let before = fixed[index].text, after = best.segments[index].text
         let word = before == reading ? after : before
@@ -461,10 +457,9 @@ public struct Composition: Sendable {
               word.unicodeScalars.contains(where: { $0.properties.isIdeographic }),
               word.unicodeScalars.allSatisfy({ kana($0) || $0.properties.isIdeographic }) else { return nil }
 
-        // Require two positive replay observations of advantage within the same ordered whole search.
         let shown = marked
         guard let prior = candidates.first(where: { $0.text == shown }), prior.segments == current,
-              Int128(prior.cost) - Int128(best.cost) >= 1_600,
+              Int128(prior.cost) - Int128(best.cost) >= 2 * Int128(Replay.wholeChoiceBonus),
               zip(candidates, candidates.dropFirst()).allSatisfy({ $0.cost <= $1.cost }) else { return nil }
         return index
     }

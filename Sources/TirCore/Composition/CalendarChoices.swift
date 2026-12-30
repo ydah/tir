@@ -4,7 +4,6 @@ extension Composition {
     private static let dayOffsets = ["おととい": -2, "きのう": -1, "きょう": 0, "あした": 1, "あす": 1, "あさって": 2]
     private static let weekdayOffsets: [String: Int] = {
         let weeks = ["せんしゅう": -1, "こんしゅう": 0, "らいしゅう": 1, "さらいしゅう": 2]
-        // Typing kinyou with one n yields きにょう.
         let days = ["げつよう": 0, "かよう": 1, "すいよう": 2, "もくよう": 3,
                     "きんよう": 4, "きにょう": 4, "どよう": 5, "にちよう": 6]
         var offsets = [String: Int]()

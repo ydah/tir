@@ -11,6 +11,7 @@ public struct Example: Decodable, Sendable {
 
 public struct Replay {
     public typealias Preferences = [String: [String: Int]]
+    static let wholeChoiceBonus = 800
     public private(set) var preferences: Preferences = [:]
     public private(set) var corrections = 0
     public private(set) var characters = 0
@@ -21,7 +22,6 @@ public struct Replay {
         _ choices: [Candidate], raw: String, preferences: Preferences, afterPrefix: Bool = false
     ) -> [Candidate] {
         guard !preferences.isEmpty else { return choices }
-        // Within a phrase, a previous whole-input choice carries the weight of segment evidence.
         let segmentWeight = 0.25
         func bonus(_ candidate: Candidate) -> Double {
             var value = Double(preferences[raw]?[candidate.text] ?? 0) * (afterPrefix ? segmentWeight : 1)
@@ -55,7 +55,7 @@ public struct Replay {
     }
 
     private mutating func learn(_ example: Example) {
-        preferences[example.raw, default: [:]][example.text, default: 0] += 800
+        preferences[example.raw, default: [:]][example.text, default: 0] += Self.wholeChoiceBonus
         if let first = example.first, first != example.text {
             preferences[example.raw, default: [:]][first, default: 0] -= 400
         }
