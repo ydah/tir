@@ -177,14 +177,33 @@ public struct Composition: Sendable {
             }
             let tail = parts[boundary...]
             if boundary == word + 1, (2...3).contains(tail.count) {
+                let stem = parts[word]
+                if tail.count == 2, let choices = Usage.byReading[engine.reading(stem.raw)],
+                   preferences[stem.raw] == nil, preferences[raw] == nil,
+                   !corrections.contains(where: { $0.raw == stem.raw || $0.raw == raw }) {
+                    let following = engine.reading(tail[boundary].raw + tail[boundary + 1].raw + text,
+                                                   final: !text.isEmpty)
+                    if let first = following.first, !Engine.isParticle(String(first)),
+                       choices.contains(where: { choice in
+                           guard !choice.requireBoth, choice.text != stem.text,
+                                 let clues = choice.right[first] else { return false }
+                           if !text.isEmpty { return clues.contains(following) }
+                           let kana = following.prefix { !$0.isASCII }
+                           let remainder = following[kana.endIndex...]
+                           return (remainder.isEmpty || engine.isIncompleteMora(String(remainder)))
+                               && clues.contains { $0.dropLast() == kana }
+                       }) {
+                        return word
+                    }
+                }
                 let fragments = tail.dropLast(tail.last.map(Engine.isPreviewFragment) == true ? 1 : 0)
                 let pending = fragments.count == 2 && fragments.last?.text.last == "っ" &&
-                    parts[word].text == engine.reading(parts[word].raw)
+                    stem.text == engine.reading(stem.raw)
                 // A kanji conversion can disguise the unfinished end of a compound.
                 if pending || (tail.count == 2 && tail.contains { part in
                     part.text.unicodeScalars.contains { $0.properties.isIdeographic }
                 }) {
-                    if engine.joinsPreviewWord(tail.map(\.raw).joined(), stem: parts[word].raw, appending: text,
+                    if engine.joinsPreviewWord(tail.map(\.raw).joined(), stem: stem.raw, appending: text,
                                                allowPrefix: pending, lookups: &lookups) {
                         return word
                     }
