@@ -84,6 +84,9 @@ public struct Composition: Sendable {
             if i > parts.startIndex, ["て", "ま", "まし", "ます", "ませ"].contains(part.text),
                part.text != "て" || i + 1 == parts.endIndex,
                !Self.isEnglish(parts[i - 1]), !Engine.isParticle(parts[i - 1].text) { continue }
+            // shortcut: group written stems like 読ん with だ, use verb metadata for kana-only stems.
+            if i > stableCount, part.text == "だ", parts[i - 1].text.last == "ん",
+               parts[i - 1].text.dropLast().last?.unicodeScalars.first?.properties.isIdeographic == true { continue }
             if i + 2 == parts.endIndex, part.raw.utf8.count == 1, part.text.count == 1,
                part.raw != part.text, parts[i + 1].raw == parts[i + 1].text,
                Self.isEnglish(parts[i + 1]), !Engine.isPreviewFragment(parts[i + 1]),
