@@ -158,6 +158,48 @@ func livePreviewKeepsEmailAddressesLiteral(eager: Bool, autoCommit: Bool) throws
 }
 
 @Test(arguments: [false, true], [false, true])
+func deletingAddressAtRestoresThePreviousPreview(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    かいぎ	0	0	100	会議
+    たろ	0	0	100	太郎
+    こんにちは	0	0	100	こんにちは
+    """)
+    for (local, marked) in [
+        ("kaigi.taro_id", idleSearch ? "会議。taro_id" : "会議.taro_id"),
+        ("konnichiha.hello_there", "こんにちは.hello_there"),
+    ] {
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        for key in local {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == marked)
+        #expect(session.handle(.text("@")) == "")
+        #expect(session.marked == local + "@")
+        if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+
+        var protected = session
+        #expect(protected.discardPersonalization() == true)
+        #expect(protected.handle(.backspace) == "")
+        #expect(protected.marked == local)
+
+        var extended = session
+        #expect(extended.handle(.text("x")) == "")
+        #expect(extended.marked == local + "@x")
+        #expect(extended.handle(.backspace) == "")
+        #expect(extended.marked == local + "@")
+        #expect(extended.handle(.backspace) == "")
+        #expect(extended.marked == marked)
+
+        #expect(session.handle(.backspace) == "")
+        #expect(session.raw == local)
+        #expect(session.marked == marked)
+        #expect(session.handle(.text("@")) == "")
+        #expect(session.marked == local + "@")
+    }
+}
+
+@Test(arguments: [false, true], [false, true])
 func livePreviewKeepsEnglishWordsEditable(eager: Bool, idleSearch: Bool) throws {
     let engine = try previewEngine("""
     え\t0\t0\t100\t得
