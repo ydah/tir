@@ -359,6 +359,11 @@ public struct Composition: Sendable {
         segment.text.utf8.allSatisfy { $0 < 128 } && segment.text.contains(where: \.isLetter)
     }
 
+    private var hasEnglishPunctuation: Bool {
+        (raw.last == "." || raw.last == ",")
+            && segments.last.map { Self.isEnglish($0) && $0.text.last == raw.last } == true
+    }
+
     private var endsWithEnglish: Bool {
         guard let tail = segments.last, Self.isEnglish(tail) else { return false }
         return segments.dropLast().allSatisfy { $0.text.allSatisfy(\.isASCII) }
@@ -447,6 +452,12 @@ public struct Composition: Sendable {
     private func canReplaceReadingFallback(_ candidate: Candidate) -> Bool {
         engine.isReadingFallback(candidate) && preferences[raw]?[candidate.text] == nil
             && !corrections.contains { $0.raw == raw && $0.text == candidate.text }
+    }
+
+    private func hasLearnedPreference(for candidate: Candidate) -> Bool {
+        (preferences[raw]?[candidate.text] ?? 0) > 0
+            || candidate.segments.contains { (preferences[$0.raw]?[$0.text] ?? 0) > 0 }
+            || corrections.contains { $0.raw == raw && $0.text == candidate.text }
     }
 
     private mutating func promoteReadingConversion() {
@@ -599,6 +610,8 @@ public struct Composition: Sendable {
             if !rerankingPreview {
                 let current = marked
                 let offered = ranked[0]
+                if hasEnglishPunctuation, offered.text.last != raw.last, !hasLearnedPreference(for: offered),
+                   let last = offered.segments.last, !engine.registeredWords(for: last.raw).contains(last.text) { return }
                 if offered.text != current, prioritize(valid, for: raw)[0].text == current { return }
                 if !offered.segments.elementsEqual(segments, by: { $0.raw == $1.raw }) {
                     if preferences.isEmpty, corrections.isEmpty, !engine.hasUserEntries,
@@ -824,8 +837,7 @@ public struct Composition: Sendable {
                 return refresh()
             }
         case .space, .up, .down:
-            let englishPunctuation = phase == .typing && (raw.last == "." || raw.last == ",")
-                && segments.last.map { Self.isEnglish($0) && $0.text.last == raw.last } == true
+            let englishPunctuation = phase == .typing && hasEnglishPunctuation
             let commitMarked = phase == .typing ? preview == .whole && !englishPunctuation
                 : paths.count == 1 && marked == raw
             if key == .space, commitMarked, endsWithEnglish { return commit() + " " }
@@ -845,10 +857,7 @@ public struct Composition: Sendable {
                         && !heldPreview.text.allSatisfy(\.isASCII)
                     let keepLiteralWord = literalCandidate && !englishPunctuation
                         && engine.hasLiteralWord(raw, cost: first.cost, lookups: &lookups)
-                    if englishPunctuation || (literalCandidate && !keepLiteralWord),
-                       (preferences[raw]?[first.text] ?? 0) <= 0,
-                       !first.segments.contains(where: { (preferences[$0.raw]?[$0.text] ?? 0) > 0 }),
-                       !corrections.contains(where: { $0.raw == raw && $0.text == first.text }) {
+                    if englishPunctuation || (literalCandidate && !keepLiteralWord), !hasLearnedPreference(for: first) {
                         let retained = index.map { paths.remove(at: $0) } ?? heldPreview
                         paths.insert(retained, at: 0)
                     } else if (deferred == nil && index == nil) ||
