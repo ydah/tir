@@ -46,8 +46,10 @@ final class InputController: IMKInputController, @unchecked Sendable {
     private var surroundingText = SurroundingTextRange()
     private let noRange = NSRange(location: NSNotFound, length: 0)
 
-    private var allowed: Bool {
-        guard !privateDraft, !IsSecureEventInputEnabled() else { return false }
+    private var allowed: Bool { !privateDraft && permitsPersonalization }
+
+    private var permitsPersonalization: Bool {
+        guard !IsSecureEventInputEnabled() else { return false }
         return Self.settings.allows(client()?.bundleIdentifier(), secure: false, privateMode: Self.privateMode)
     }
 
@@ -90,7 +92,13 @@ final class InputController: IMKInputController, @unchecked Sendable {
             if isProtected, discardPersonalization(protectingInput: true) { render(client) }
             guard let action else { return false }
             switch action {
-            case .input(let key): return input(key, client, isProtected: isProtected)
+            case .input(let key):
+                if isProtected, state.commitsBeforeTyping(key), permitsPersonalization {
+                    _ = input(.enter, client, isProtected: true)
+                    guard permitsClientInput() else { return false }
+                    return input(key, client, isProtected: !allowed)
+                }
+                return input(key, client, isProtected: isProtected)
             case .undo:
                 guard canReplace(client), let last, !last.raw.isEmpty else { return false }
                 return reopen(client, original: last.text, end: last.end) {
@@ -128,7 +136,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
             state.preferences = Self.preferences
             state.context = preceding(client, count: 48)?.0 ?? String((last?.text ?? "").suffix(48))
         }
-        if let original = replacing, key == .escape || (key == .backspace && proofreading) {
+        if let original = replacing,
+           (key == .escape && !state.hasChoicesBeforeSuggestion) || (key == .backspace && proofreading) {
             state.cancelRestore()
             replacing = nil
             notes.removeAll()

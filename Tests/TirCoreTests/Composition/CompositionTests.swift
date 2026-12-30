@@ -33,6 +33,37 @@ import TirCore
     }
 }
 
+@Test func typingAfterAChoiceCommitsItBeforeStartingNewInput() {
+    var typing = Composition(engine: Engine())
+    typing.handle(.text("kyou"))
+    let nextKey = Key.text("a")
+    #expect(!typing.commitsBeforeTyping(nextKey))
+
+    var editing = typing
+    editing.handle(.backward)
+    #expect(!editing.commitsBeforeTyping(nextKey))
+    #expect(editing.handle(nextKey) == "")
+    #expect(editing.raw == "kyoau")
+
+    typing.handle(.space)
+    typing.suggest(["Today", "This day"], generation: typing.generation)
+    typing.handle(.down)
+    #expect(typing.commitsBeforeTyping(nextKey))
+    #expect(!typing.commitsBeforeTyping(.text("1")))
+    #expect(!typing.commitsBeforeTyping(.enter))
+
+    var numbered = typing
+    #expect(numbered.handle(.text("1")) == "Today")
+    #expect(numbered.raw.isEmpty)
+
+    var entered = typing
+    #expect(entered.handle(.enter) == "This day")
+    #expect(entered.handle(nextKey) == "")
+    #expect(typing.handle(nextKey) == "This day")
+    #expect(typing.raw == entered.raw)
+    #expect(typing.marked == entered.marked)
+}
+
 @Test func directPassesThroughKeysAndJapaneseResumesInput() {
     var session = Composition(engine: Engine())
     #expect(session.handle(.enter) == nil)
@@ -106,7 +137,9 @@ func cancellingSuggestionsRestoresTheSelectedConversionPage(live: Bool, cancel: 
     session.suggest(["Chopsticks"], generation: generation)
     session.suggest(["A pair of chopsticks"], generation: generation)
     #expect(session.marked == "A pair of chopsticks")
+    #expect(session.hasChoicesBeforeSuggestion)
     #expect(session.handle(cancel) == "")
+    #expect(!session.hasChoicesBeforeSuggestion)
     session.suggest(["Old response"], generation: generation)
     #expect(session.choices == choices)
     #expect(session.marked == "候補11")
@@ -359,6 +392,7 @@ func liveCandidatesReflectClippedPreviewsAndLaterReplacements(eager: Bool) {
         session.handle(.text(prefix + "ab"))
         let parts = [Segment(raw: prefix, text: "安定"), Segment(raw: "a", text: "あ"), Segment(raw: "b", text: "b")]
         session.offer([Candidate(segments: parts, cost: 0)], generation: session.generation)
+        #expect(!session.commitsBeforeTyping(.text("c")))
         #expect(session.handle(.text("c")) == (enabled ? "安定" : ""))
         #expect(session.raw == (enabled ? "abc" : prefix + "abc"))
     }

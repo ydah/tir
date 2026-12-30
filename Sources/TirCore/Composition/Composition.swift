@@ -66,6 +66,17 @@ public struct Composition: Sendable {
 
     public var isDirect: Bool { phase == .direct }
     package var isProofreading: Bool { phase == .proofreading }
+    package var hasChoicesBeforeSuggestion: Bool { beforeSuggestion != nil }
+
+    package func commitsBeforeTyping(_ key: Key) -> Bool {
+        guard !lazyChoices.isEmpty, case .text(let text) = key, !text.isEmpty else { return false }
+        return Self.choiceNumber(text) == nil
+    }
+
+    private static func choiceNumber(_ text: String) -> Int? {
+        guard text.count == 1, let number = Int(text), (1...pageSize).contains(number) else { return nil }
+        return number
+    }
 
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
     private mutating func stable(appending text: String = "") -> [Segment] {
@@ -723,7 +734,7 @@ public struct Composition: Sendable {
             guard !text.isEmpty else { return nil }
             var committed = ""
             if phase != .typing {
-                if text.count == 1, let n = Int(text), (1...Self.pageSize).contains(n) {
+                if let n = Self.choiceNumber(text) {
                     let index = selected / Self.pageSize * Self.pageSize + n - 1
                     guard paths.indices.contains(index) else { return "" }
                     selected = index
