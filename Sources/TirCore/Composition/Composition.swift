@@ -297,13 +297,19 @@ public struct Composition: Sendable {
         if results.isEmpty {
             return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
         }
-        if input == raw, results.count == Self.pageSize,
-           let choice = corrections.last(where: { $0.raw == input }),
-           !results.contains(where: { $0.text == choice.text }) {
-            let more = engine.candidates(input, context: context, limit: Self.searchLimit, lookups: &lookups)
-            return Array(prioritize(more, for: input).prefix(Self.pageSize))
+        guard input == raw, results.count == Self.pageSize else { return prioritize(results, for: input) }
+        func searchMore() -> [Candidate] {
+            engine.candidates(input, context: context, limit: Self.searchLimit, lookups: &lookups)
         }
-        return prioritize(results, for: input)
+        let choices: [Candidate]
+        if let choice = corrections.last(where: { $0.raw == input }),
+           !results.contains(where: { $0.text == choice.text }) {
+            choices = searchMore()
+        } else {
+            choices = Replay.includingWholePreferences(results, raw: input, preferences: preferences, search: searchMore)
+        }
+        let ordered = prioritize(choices, for: input)
+        return ordered.count > limit ? Array(ordered.prefix(limit)) : ordered
     }
 
     private static func prepending(_ prefix: [Segment], to candidates: [Candidate]) -> [Candidate] {
