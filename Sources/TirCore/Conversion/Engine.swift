@@ -75,7 +75,23 @@ public struct Engine: Converter {
     public func completion(_ input: String) -> String? {
         let prefix = input.lowercased()
         guard !prefix.isEmpty else { return nil }
-        return Self.englishEntries.first { $0.key.count > prefix.count && $0.key.hasPrefix(prefix) }?.text
+        if let entry = Self.englishEntries.first(where: { $0.key.count > prefix.count && $0.key.hasPrefix(prefix) }) {
+            return entry.text
+        }
+
+        guard (4...32).contains(input.utf8.count), input.utf8.allSatisfy({ (97...122).contains($0) }),
+              Self.englishWords[input] == nil, registeredWords(for: input).isEmpty else { return nil }
+        var letters = Array(input)
+        var match: String?
+        for i in letters.indices.dropFirst() where letters[i - 1] != letters[i] {
+            letters.swapAt(i - 1, i)
+            defer { letters.swapAt(i - 1, i) }
+            if let word = Self.englishWords[String(letters)] {
+                guard match == nil else { return nil }
+                match = word.text
+            }
+        }
+        return match
     }
 
     static func isPreviewFragment(_ segment: Segment) -> Bool {

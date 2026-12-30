@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import TirCore
 
@@ -82,6 +83,39 @@ import TirCore
     #expect(session.handle(.tab) == "GitHub Copilot")
     #expect(session.marked.isEmpty)
     #expect(session.editCaret == nil)
+}
+
+@Test(arguments: [false, true]) func tabCorrectsTransposedEnglishLetters(live: Bool) {
+    for (raw, expected) in [("dokcercompose", "Docker Compose"), ("tyepscript", "TypeScript"), ("tset", "test")] {
+        var session = Composition(engine: Engine(), live: live)
+        for key in raw { session.handle(.text(String(key))) }
+        #expect(session.handle(.tab) == expected)
+        #expect(session.marked.isEmpty)
+    }
+
+    var session = Composition(engine: Engine(), live: live)
+    session.handle(.text("xgituhb"))
+    session.handle(.start)
+    session.handle(.forwardDelete)
+    #expect(session.handle(.tab) == "GitHub")
+    #expect(session.editCaret == nil)
+    #expect(session.marked.isEmpty)
+}
+
+@Test(arguments: [false, true]) func tabLeavesRegisteredAndUnmatchedInputAlone(live: Bool) throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "gituhb\t社内用語\nまに\t真庭\n".write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    for raw in ["gituhb", "mani", "issue", "gti", "tyepScript", "git_uhb", "https://gituhb", "きょう"] {
+        var session = Composition(engine: engine, live: live)
+        session.handle(.text(raw))
+        let marked = session.marked
+        #expect(session.handle(.tab) == nil)
+        #expect(session.marked == marked)
+        session.handle(.escape)
+        #expect(session.marked.isEmpty)
+    }
 }
 
 @Test(arguments: [false, true]) func unmatchedTabKeepsTheEditedTextAndCaret(live: Bool) {
