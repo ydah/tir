@@ -1753,11 +1753,11 @@ public struct Engine: Converter {
         return suffix.first?.isUppercase == false && productBoundary(Array(suffix), at: 0)
     }
 
-    static func isConsecutiveProductPreview(_ segments: [Segment]) -> Bool {
+    static func hasProductSentenceBoundary(_ segments: [Segment]) -> Bool {
         guard segments.count > 2, let first = segments.first,
               let initial = first.raw.utf8.first, (65...90).contains(initial),
               productIdentifiers[first.raw] != nil else { return false }
-        return zip(segments, segments.dropFirst()).contains {
+        return segments.last?.text.last == "。" || zip(segments, segments.dropFirst()).contains {
             $0.text.last == "。" && productIdentifiers[$1.raw] != nil
         }
     }

@@ -94,7 +94,7 @@ public struct Composition: Sendable {
             guard let scalar = raw.last?.unicodeScalars.first else { return false }
             return (0x3041...0x3096).contains(scalar.value) || (0x30A1...0x30FA).contains(scalar.value)
         }
-        if Engine.isConsecutiveProductPreview(parts), raw.count < Engine.conversionLimit { return [] }
+        if Engine.hasProductSentenceBoundary(parts), raw.count < Engine.conversionLimit { return [] }
         var editableWords = 2
         var boundary = parts.endIndex
         var unfinishedPair = parts.endIndex
