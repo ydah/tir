@@ -122,6 +122,41 @@ func capitalizedProductsKeepCodeWhileTyping(keys: String) {
             == "社内CIを使う。React Nativeを使う。")
 }
 
+@Test(arguments: [false, true])
+func registeredProductsKeepSentenceAndCodePreviews(offerWhileTyping: Bool) throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "githubactions\t社内CI\n".write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    let first = "GitHubActionswotsukau"
+    let second = "ReactNativewotsukau"
+
+    for (keys, expected) in [
+        (first + "." + second + ".", "社内CIを使う。React Nativeを使う。"),
+        (first + "。" + second + "。", "社内CIを使う。React Nativeを使う。"),
+        (first + "." + second + ".yml", first + "." + second + ".yml"),
+        (first + "." + second + "()", first + "." + second + "()"),
+    ] {
+        var session = Composition(engine: engine, live: true)
+        for key in keys {
+            #expect(session.handle(.text(String(key))) == "")
+            if offerWhileTyping {
+                session.offer(engine.candidates(session.raw, limit: Composition.searchLimit), generation: session.generation)
+            }
+        }
+        #expect(session.marked == expected)
+        if keys != expected {
+            #expect(session.handle(.space) == "")
+            #expect(session.candidates.first?.segments.map(\.raw).joined() == keys)
+        }
+        #expect(session.handle(.enter) == expected)
+
+        session.handle(.text(keys))
+        session.handle(.function(10))
+        #expect(session.handle(.enter) == keys)
+    }
+}
+
 @Test func registeredTechnicalIdentifiersRespectLiteralBoundaries() throws {
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
