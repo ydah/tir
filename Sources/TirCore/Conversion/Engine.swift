@@ -436,7 +436,7 @@ public struct Engine: Converter {
         let uppercase = raw[0] != keys[0] || raw[1] != keys[1]
         if raw.count == 2 { return uppercase ? 0..<2 : nil }
         guard "hjkl-".contains(keys[1]), !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
-        let end = raw.prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }).count
+        let end = raw.prefix(while: Self.isLiteralIdentifierKey).count
         guard end > 2, uppercase || raw[2..<end].contains(where: { $0.isUppercase || $0 == "_" })
                 || reading(raw, keys: keys, startingAt: 2).contains(where: { $0.isASCII && $0.isLetter }) else { return nil }
         if hasUserEntries, user[String(keys)] != nil { return 0..<raw.count }
@@ -448,6 +448,34 @@ public struct Engine: Converter {
             }
         }
         return 0..<end
+    }
+
+    private static func isLiteralIdentifierKey(_ key: Character) -> Bool {
+        key.isASCII && (key.isLetter || key.isNumber || "._-".contains(key))
+    }
+
+    private func registeredIdentifier(in raw: [Character], keys: [Character], mixedCase: Bool,
+                                      splitsInput: Bool) -> Range<Int>? {
+        guard let first = keys[0].asciiValue, !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
+        let limit = min(32, userScanLengths[Unicode.Scalar(first), default: 0])
+        var hasLetter = false
+        var hasMarker = mixedCase
+        var match: Range<Int>?
+        for i in keys.indices.prefix(limit) {
+            let key = keys[i]
+            guard Self.isLiteralIdentifierKey(key) else { break }
+            hasLetter = hasLetter || key.isLetter
+            hasMarker = hasMarker || !key.isLetter
+            let end = i + 1
+            let exact = end == raw.count
+            guard hasLetter, hasMarker || (exact && splitsInput), user[String(keys[...i])] != nil else { continue }
+            if exact { return 0..<end }
+            if let body = particleBody(raw[end...]),
+               !raw[end].isASCII || (body.count >= 2 && body.first?.isASCII == false) {
+                match = 0..<end
+            }
+        }
+        return match
     }
 
     private func identifier(in raw: [Character], keys: [Character], mixedCase: Bool) -> Range<Int>? {
@@ -910,8 +938,12 @@ public struct Engine: Converter {
         let bias = min(max(-5000, englishBias), 5000)
         let mixedCase = !lowercaseLetters && zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
         let shortcutIdentifier = shortcutIdentifier(in: raw, keys: keys)
-        let identifier = shortcutIdentifier
-            ?? (lowercaseLetters || n > Self.conversionLimit ? nil : identifier(in: raw, keys: keys, mixedCase: mixedCase))
+        let inferredIdentifier = shortcutIdentifier
+            ?? (lowercaseLetters || n > Self.conversionLimit ? nil : self.identifier(in: raw, keys: keys, mixedCase: mixedCase))
+        let registeredIdentifier = hasUserEntries && !lowercaseLetters && n <= Self.conversionLimit
+            ? registeredIdentifier(in: raw, keys: keys, mixedCase: mixedCase,
+                                   splitsInput: (inferredIdentifier?.count ?? n) < n) : nil
+        let identifier = registeredIdentifier ?? inferredIdentifier
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         let uppercasePunctuation = n == 2 && raw[0] == "Z" && ".,".contains(raw[1])
         let symbolSlash = input == "z/" && hasRomajiPair("z", "/")
@@ -995,7 +1027,12 @@ public struct Engine: Converter {
             if let identifier, identifier.contains(i) {
                 if i == identifier.lowerBound {
                     let word = String(raw[identifier])
-                    if shortcutIdentifier != nil { addUserWords(String(keys[identifier]), endingAt: identifier.upperBound) }
+                    if hasUserEntries,
+                       identifier == shortcutIdentifier || (identifier.count <= 32
+                           && keys[identifier].allSatisfy(Self.isLiteralIdentifierKey)
+                           && keys[identifier].contains(where: \.isLetter)) {
+                        addUserWords(String(keys[identifier]), endingAt: identifier.upperBound)
+                    }
                     add(identifier.upperBound, Word(text: word, cost: 0))
                     addLanguageCue(word, endingAt: identifier.upperBound, in: keys)
                 }
