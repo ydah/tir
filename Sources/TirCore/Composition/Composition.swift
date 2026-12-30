@@ -63,7 +63,7 @@ public struct Composition: Sendable {
     public var isDirect: Bool { phase == .direct }
 
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
-    private mutating func stable() -> [Segment] {
+    private mutating func stable(appending next: Character? = nil) -> [Segment] {
         guard live else { return [] }
         let parts = segments
         var editableWords = 2
@@ -71,6 +71,16 @@ public struct Composition: Sendable {
         for i in parts.indices.dropFirst(stableCount).reversed() {
             let part = parts[i]
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
+            if i + 1 == parts.endIndex, deferred?.changedBoundaries != true {
+                let unfinishedKana = part.text == "っ" || part.text == "ッ" ||
+                    (part.raw.utf8.count == 3 && part.raw.unicodeScalars.contains {
+                        (0x3041...0x3096).contains($0.value) || (0x30A1...0x30FA).contains($0.value)
+                    } && (next.map { "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ".contains($0) } ?? true))
+                if unfinishedKana {
+                    boundary = i
+                    continue
+                }
+            }
             if i > parts.startIndex, ["て", "ま", "まし", "ます", "ませ"].contains(part.text),
                part.text != "て" || i + 1 == parts.endIndex,
                !Self.isEnglish(parts[i - 1]), !Engine.isParticle(parts[i - 1].text) { continue }
@@ -385,8 +395,8 @@ public struct Composition: Sendable {
         return false
     }
 
-    private mutating func refresh() -> String {
-        let fixed = stable()
+    private mutating func refresh(appending next: Character? = nil) -> String {
+        let fixed = stable(appending: next)
         let offset = fixed.reduce(0) { $0 + $1.raw.count }
         let suffix = String(raw.dropFirst(offset))
         selected = 0
@@ -473,7 +483,7 @@ public struct Composition: Sendable {
             }
             raw += text
             if text == "." || text == ",", appendEnglishPunctuation(text) { return committed }
-            return committed + refresh()
+            return committed + refresh(appending: text.first)
         }
         guard !raw.isEmpty else { return nil }
         switch key {
