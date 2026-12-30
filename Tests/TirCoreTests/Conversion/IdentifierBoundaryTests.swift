@@ -421,13 +421,15 @@ func keepsTheObjectParticleAfterHeaderFiles(idleSearch: Bool) throws {
     """, romaji: ".\t。\nma\tま\ni\tい\nn\tん\nhwo\tふぉ\nwo\tを\nyo\tよ\nmu\tむ\n"
         + "go\tご\nsa\tさ\nku\tく\nra\tら\nru\tる\nda\tだ\n")
     #expect(engine.reading("hwo") == "ふぉ")
-    for (raw, expected) in [
-        ("main.hwoyomu", "main.hを読む"),
-        ("sakura.hwoyomu", "桜。ふぉ読む"),
-        ("sakura.hworudawoyomu", "桜。フォルダを読む"),
-        ("go.hworudawoyomu", "語。フォルダを読む"),
-        ("main.hworudawoyomu", "main。フォルダを読む"),
-    ] {
+    let cases: [(String, String, String?)] = [
+        ("main.hwoyomu", "main.hを読む", nil),
+        ("sakura.hwo", "桜。ふぉ", "sakura.hを"),
+        ("sakura.hwoyomu", "桜。ふぉ読む", "sakura.hを読む"),
+        ("sakura.hworudawoyomu", "桜。フォルダを読む", nil),
+        ("go.hworudawoyomu", "語。フォルダを読む", nil),
+        ("main.hworudawoyomu", "main。フォルダを読む", nil),
+    ]
+    for (raw, expected, alternative) in cases {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: true)
         var committed = ""
@@ -440,9 +442,9 @@ func keepsTheObjectParticleAfterHeaderFiles(idleSearch: Bool) throws {
         #expect(committed + (entered.handle(.enter) ?? "") == expected)
         #expect(session.handle(.space) == "")
         #expect(session.choices.first == expected)
-        if raw == "sakura.hwoyomu" {
-            let index = try #require(session.choices.prefix(Composition.pageSize).firstIndex(of: "sakura.hを読む"))
-            #expect(session.handle(.text(String(index + 1))) == "sakura.hを読む")
+        if let alternative {
+            let index = try #require(session.choices.prefix(Composition.pageSize).firstIndex(of: alternative))
+            #expect(session.handle(.text(String(index + 1))) == alternative)
         } else if raw == "sakura.hworudawoyomu" {
             #expect(!session.choices.contains { $0.hasPrefix("sakura.hを") })
         }
