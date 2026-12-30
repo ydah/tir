@@ -11,6 +11,8 @@ import TirCore
         ("main.swiftwoyomu", "main.swiftを読む"),
         ("main.swiftwo", "main.swiftを"),
         ("main.swiftwoyomu,", "main.swiftを読む、"),
+        ("main.gohakaku", "main.goは書く"),
+        ("src/main.gohakaku", "src/main.goは書く"),
         ("lib/app.rbwoyomu", "lib/app.rbを読む"),
         ("lib/SwiftModule.swiftmodulewoyomu", "lib/SwiftModule.swiftmoduleを読む"),
         ("lib/SwiftModule.swiftdocwoyomu", "lib/SwiftModule.swiftdocを読む"),
@@ -51,6 +53,28 @@ import TirCore
     ] {
         #expect(engine.candidates(raw).first?.text == raw)
     }
+}
+
+@Test(arguments: [false, true], [false, true])
+func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    ほん\t0\t0\t100\t本
+    を\t0\t0\t100\tを
+    よんだ\t0\t0\t100\t読んだ
+    ごはん\t0\t0\t100\tご飯
+    たべる\t0\t0\t100\t食べる
+    """)
+    let raw = "honwoyonda.gohanwotaberu"
+    let expected = "本を読んだ。ご飯を食べる"
+    #expect(engine.candidates(raw).first?.text == expected)
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    var committed = ""
+    for key in raw {
+        committed += session.handle(.text(String(key))) ?? ""
+        if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+    }
+    #expect(committed + session.marked == expected)
+    #expect(committed + (session.handle(.enter) ?? "") == expected)
 }
 
 @Test func convertsJapaneseAroundPaths() {
