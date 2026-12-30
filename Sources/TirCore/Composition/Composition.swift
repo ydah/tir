@@ -189,19 +189,27 @@ public struct Composition: Sendable {
                 return max(stableCount, clueWord)
             }
         }
+        let belowCommitLimit = raw.count < Self.autoCommitLength
+        let canHoldPrefix = { [engine, preferences, corrections] (prefix: ArraySlice<Segment>) in
+            belowCommitLimit && !prefix.contains { part in
+                preferences[part.raw]?[part.text] != nil || corrections.contains(part)
+                    || engine.registeredWords(for: part.raw).contains(part.text)
+            }
+        }
+        let productStart = word == 0 ? 0 : parts[..<word].lastIndex { $0.text == "。" }.map { $0 + 1 }
+        if let productStart, productStart >= stableCount {
+            let productOffset = parts[..<productStart].reduce(0) { $0 + $1.raw.count }
+            let suffix = raw.dropFirst(productOffset)
+            let startsProduct = productStart > 0 && (Engine.isPreviewProductPrefix(suffix)
+                || (word == productStart && !Self.isEnglish(parts[word])
+                    && engine.joinsPreviewProductName(parts[word].raw, in: suffix)))
+            let joinsProduct = deferred?.changedBoundaries != true && word == productStart && boundary == word + 1
+                && engine.joinsPreviewProductName(parts[word].raw + parts[boundary].raw, in: suffix)
+            if (startsProduct || joinsProduct), canHoldPrefix(parts[productStart...boundary]) {
+                return productStart
+            }
+        }
         if deferred?.changedBoundaries != true {
-            let belowCommitLimit = raw.count < Self.autoCommitLength
-            let canHoldPrefix = { [engine, preferences, corrections] (prefix: ArraySlice<Segment>) in
-                belowCommitLimit && !prefix.contains { part in
-                    preferences[part.raw]?[part.text] != nil || corrections.contains(part)
-                        || engine.registeredWords(for: part.raw).contains(part.text)
-                }
-            }
-            if word == 0, boundary == 1,
-               engine.joinsPreviewProductName(parts[0].raw + parts[1].raw, in: raw),
-               canHoldPrefix(parts.prefix(2)) {
-                return 0
-            }
             if let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
                                                       before: boundary, lookups: &lookups,
                                                       canHoldDoubledNasal: canHoldPrefix) {

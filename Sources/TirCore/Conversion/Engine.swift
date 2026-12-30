@@ -1159,8 +1159,9 @@ public struct Engine: Converter {
                             && !Self.continuesKana(key, at: i, end: end, in: keys))
                             || (i == 0 && end < n && key == "rake"
                                 && particleBody(raw[end..<n])?.isEmpty == false)
-                            || (i == 0 && end < n && Self.productKeys.contains(key)
-                                && Self.hasProductSuffix(raw[end..<n])) {
+                            || (end < n && Self.productKeys.contains(key)
+                                && (i == 0 || raw[i - 1] == "." || raw[i - 1] == "。")
+                                && Self.hasProductSuffix(raw[end..<n].prefix { $0 != "." && $0 != "。" })) {
                             let bonus = uppercase || (i == 0 && context.last?.isASCII == true) ? 500 : 0
                             let noun = key == "ai" && !uppercase ? aiNoun : nil
                             let ambiguityCost = noun == nil ? 0 : 500
@@ -1741,7 +1742,11 @@ public struct Engine: Converter {
     private static let productKeys = Set(products.map(\.key))
     private static let englishEntries = english.map { (key: $0.lowercased(), text: $0) } + products
 
-    func joinsPreviewProductName(_ key: String, in input: String) -> Bool {
+    static func isPreviewProductPrefix(_ input: Substring) -> Bool {
+        productKeys.contains { $0.hasPrefix(input) }
+    }
+
+    func joinsPreviewProductName(_ key: String, in input: Substring) -> Bool {
         guard Self.romajiEnglish.whole.contains(key), Self.productKeys.contains(key),
               key.count < input.count else { return false }
         let suffix = input.dropFirst(key.count)
