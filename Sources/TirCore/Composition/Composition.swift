@@ -95,9 +95,14 @@ public struct Composition: Sendable {
                 let part = fixed[i]
                 let end = start + part.raw.count
                 if file.overlaps(start..<end), start..<end != file || part.raw != part.text {
+                    var offset = start
                     if !fixed[i...].contains(where: { part in
-                        preferences[part.raw]?[part.text] != nil || corrections.contains(part)
-                            || engine.registeredWords(for: part.raw).contains(part.text)
+                        let range = offset..<(offset + part.raw.count)
+                        offset = range.upperBound
+                        if preferences[part.raw]?[part.text] != nil || corrections.contains(part) { return true }
+                        let coversFile = range.lowerBound <= file.lowerBound && range.upperBound >= file.upperBound
+                        return (coversFile || !file.overlaps(range))
+                            && engine.registeredWords(for: part.raw).contains(part.text)
                     }) {
                         return Array(fixed.prefix(i))
                     }
