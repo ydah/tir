@@ -354,8 +354,12 @@ public struct Composition: Sendable {
             let preview = valid.filter { $0.segments.starts(with: fixed) }
             guard !preview.isEmpty else { return }
             let ranked = prioritize(preview, for: raw)
-            if !rerankingPreview, !ranked[0].segments.elementsEqual(segments, by: { $0.raw == $1.raw }) {
-                deferred?.changedBoundaries = true
+            if !rerankingPreview {
+                let current = marked
+                if ranked[0].text != current, prioritize(valid, for: raw)[0].text == current { return }
+                if !ranked[0].segments.elementsEqual(segments, by: { $0.raw == $1.raw }) {
+                    deferred?.changedBoundaries = true
+                }
             }
             stableCount = fixed.count
             paths = ranked
