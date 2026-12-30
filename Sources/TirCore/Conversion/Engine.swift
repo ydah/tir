@@ -406,9 +406,10 @@ public struct Engine: Converter {
         return kana.contains(where: { $0.isASCII && $0.isLetter }) ? nil : kana
     }
 
-    private func particleBody(_ input: ArraySlice<Character>) -> Substring? {
+    private func particleBody(_ input: ArraySlice<Character>,
+                              particles: [String] = Self.japaneseParticles) -> Substring? {
         guard let kana = japaneseReading(input),
-              let particle = Self.japaneseParticles.first(where: { kana.hasPrefix($0) }) else { return nil }
+              let particle = particles.first(where: { kana.hasPrefix($0) }) else { return nil }
         return kana.dropFirst(particle.count)
     }
 
@@ -709,6 +710,15 @@ public struct Engine: Converter {
             }
         }
         return match
+    }
+
+    private func clockPrefix(_ input: String, raw: [Character]) -> Range<Int>? {
+        guard let time = Self.numericTime(input) else { return nil }
+        let suffix = raw[time.end...]
+        guard !suffix.dropLast().contains("."),
+              let body = particleBody(suffix, particles: ["に", "から", "まで", "で", "の", "は"]),
+              body.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return nil }
+        return 0..<time.end
     }
 
     private func identifier(in raw: [Character], keys: [Character], mixedCase: Bool) -> Range<Int>? {
@@ -1185,7 +1195,8 @@ public struct Engine: Converter {
         let registeredIdentifier = hasUserEntries && !lowercaseLetters && callIdentifier == nil && n <= Self.conversionLimit
             ? registeredIdentifier(in: raw, keys: keys, mixedCase: mixedCase,
                                    inferredIdentifier: inferredIdentifier) : nil
-        let identifier = registeredIdentifier ?? inferredIdentifier
+        let clock = lowercaseLetters || n > Self.conversionLimit ? nil : clockPrefix(input, raw: raw)
+        let identifier = registeredIdentifier ?? inferredIdentifier ?? clock
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         let uppercasePunctuation = n == 2 && raw[0] == "Z" && ".,".contains(raw[1])
         let symbolSlash = input == "z/" && hasRomajiPair("z", "/")
@@ -1568,7 +1579,7 @@ public struct Engine: Converter {
         let rawCost = preferRaw ? 4500 : 18000 + penalty
         let kanaCost = opaque ? 16000 + penalty : (pending ? 7000 : 12000) + penalty
         var fallback = [Word(text: input, cost: rawCost - bias)]
-        if !hasIdentifier {
+        if !hasIdentifier || clock != nil {
             fallback.append(Word(text: kana, cost: kanaCost))
             fallback.append(Word(text: kana.kana(offset: 96), cost: kanaCost + 500))
         }
