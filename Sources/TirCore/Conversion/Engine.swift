@@ -1723,6 +1723,13 @@ public struct Engine: Converter {
     private static let productKeys = Set(products.map(\.key))
     private static let englishEntries = english.map { (key: $0.lowercased(), text: $0) } + products
 
+    func joinsPreviewProductName(_ key: String, in input: String) -> Bool {
+        guard Self.romajiEnglish.whole.contains(key), Self.productKeys.contains(key),
+              key.count < input.count else { return false }
+        let suffix = input.dropFirst(key.count)
+        return suffix.first?.isUppercase == false && productBoundary(Array(suffix), at: 0)
+    }
+
     private static func hasProductSuffix(_ input: ArraySlice<Character>) -> Bool {
         // The built-in romaji table keeps dictionary-specific mappings from reading code as kana.
         guard let body = Engine().particleBody(input), body.count >= 2,

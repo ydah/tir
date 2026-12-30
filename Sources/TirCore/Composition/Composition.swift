@@ -170,15 +170,21 @@ public struct Composition: Sendable {
             }
         }
         if deferred?.changedBoundaries != true {
-            let canHoldPrefix = raw.count < Self.autoCommitLength
-            if let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
-                                                      before: boundary, lookups: &lookups,
-                                                      canHoldDoubledNasal: { [engine, preferences, corrections] prefix in
-                canHoldPrefix && !prefix.contains { part in
+            let belowCommitLimit = raw.count < Self.autoCommitLength
+            let canHoldPrefix = { [engine, preferences, corrections] (prefix: ArraySlice<Segment>) in
+                belowCommitLimit && !prefix.contains { part in
                     preferences[part.raw]?[part.text] != nil || corrections.contains(part)
                         || engine.registeredWords(for: part.raw).contains(part.text)
                 }
-            }) {
+            }
+            if word == 0, boundary == 1,
+               engine.joinsPreviewProductName(parts[0].raw + parts[1].raw, in: raw),
+               canHoldPrefix(parts.prefix(2)) {
+                return 0
+            }
+            if let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
+                                                      before: boundary, lookups: &lookups,
+                                                      canHoldDoubledNasal: canHoldPrefix) {
                 return nasal
             }
             let tail = parts[boundary...]
