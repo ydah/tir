@@ -211,3 +211,97 @@ func automaticCommitKeepsARegisteredWholeCandidateEditable(idleSearch: Bool, rer
     #expect(session.handle(.space) == "")
     #expect(session.handle(.enter) == "新しい登録文")
 }
+
+@Test(arguments: [false, true])
+func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try """
+    せんご\t0\t0\t100\t戦後
+    は\t0\t0\t100\tは
+    はだか\t0\t0\t100\t裸
+    だか\t0\t0\t100\t高
+    だかい\t0\t0\t10\t高い
+    はだかいっかん\t0\t0\t100\t裸一貫
+    いっか\t0\t0\t100\t一家
+    いっかん\t0\t0\t100\t一貫
+    い\t0\t0\t100\tい
+    か\t0\t0\t100\t化
+    から\t0\t0\t100\tから
+    つなみ\t0\t0\t100\t津波
+    けい\t0\t0\t100\t系
+    けいほ\t0\t0\t100\tけいほ
+    けいほう\t0\t0\t100\t警報
+    けいほう\t0\t0\t200\t刑法
+    の\t0\t0\t100\tの
+    かい\t0\t0\t100\t海
+    かいせ\t0\t0\t100\t貝瀬
+    かいせつ\t0\t0\t100\t解説
+    し\t0\t0\t100\tし
+    しょ\t0\t0\t100\t書
+    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+
+    for (input, expected) in [
+        ("センゴハダカイッカンカラ", "戦後裸一貫から"),
+        ("せんごはだかいっかんから", "戦後裸一貫から"),
+        ("sengohadakaikkankara", "戦後裸一貫から"),
+        ("けいほうのかいせつしょ", "刑法の解説書"),
+        ("つなみけいほうのかいせつしょ", "津波警報の解説書"),
+    ] {
+        #expect(engine.candidates(input).first?.text == expected, "\(input)")
+        var session = Composition(engine: engine, live: true)
+        for key in input {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch, "しっッ".contains(key) {
+                session.offer(engine.candidates(session.raw), generation: session.generation)
+            }
+        }
+        #expect(session.marked == expected, "\(input)")
+        #expect(session.handle(.enter) == expected, "\(input)")
+    }
+}
+
+@Test func livePreviewUsesWrittenFacilityAsContextForOpening() throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try """
+    としょ\t0\t0\t100\t図書
+    しょか\t0\t0\t100\t初夏
+    としょかん\t0\t0\t100\t図書館
+    ぎゃ\t0\t0\t100\tぎゃ
+    ぎゃら\t0\t0\t100\tギャラ
+    ぎゃらり\t0\t0\t100\tぎゃらり
+    ぎゃらりー\t0\t0\t100\tギャラリー
+    の\t0\t0\t100\tの
+    かいかん\t0\t0\t300\t開館
+    かいかん\t0\t0\t100\t会館
+    かい\t0\t0\t100\t回
+    かんじ\t0\t0\t100\t感じ
+    じ\t0\t0\t100\t時
+    か\t0\t0\t100\t化
+    じかん\t0\t0\t100\t時間
+    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+
+    for (input, expected) in [
+        ("としょかんのかいかんじかん", "図書館の開館時間"),
+        ("toshokannokaikanjikan", "図書館の開館時間"),
+        ("ギャラリーノカイカンジカン", "ギャラリーの開館時間"),
+        ("かいかんのじかん", "会館の時間"),
+    ] {
+        #expect(engine.candidates(input).first?.text == expected, "\(input)")
+        var session = Composition(engine: engine, live: true)
+        for key in input { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.marked == expected, "\(input)")
+        #expect(session.handle(.enter) == expected, "\(input)")
+    }
+}
