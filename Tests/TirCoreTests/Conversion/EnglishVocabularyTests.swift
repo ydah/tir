@@ -188,6 +188,8 @@ func capitalizedProductsKeepCodeWhileTyping(keys: String) {
     を\t1\t1\t1200\tを
     つかう\t1\t1\t3000\t使う
     かく\t1\t1\t3000\t書く
+    おくる\t1\t1\t3000\t送る
+    おくりました\t1\t1\t3000\t送りました
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "2\n0\n0\n0\n0".write(to: root.appending(path: "connection_single_column.txt"),
                             atomically: true, encoding: .utf8)
@@ -196,7 +198,10 @@ func capitalizedProductsKeepCodeWhileTyping(keys: String) {
 
     for (keys, expected) in [("typescriptnisuru", "TypeScriptにする"),
                              ("mysqlwotsukau", "MySQLを使う"),
-                             ("htmlwokaku", "HTMLを書く")] {
+                             ("htmlwokaku", "HTMLを書く"),
+                             ("mailwookuru", "mailを送る"),
+                             ("mailwookurimashita", "mailを送りました"),
+                             ("emailwookuru", "emailを送る")] {
         #expect(engine.candidates(keys).first?.text == expected)
         var session = Composition(engine: engine, live: true, autoCommit: true)
         for key in keys { session.handle(.text(String(key))) }
@@ -235,6 +240,7 @@ func productNamesKeepCodeUnspaced(keys: String) {
 }
 
 @Test(arguments: ["iPhone", "macOSwoqzx", "autoCommit", "githubActions", "node.js",
+                  "mail", "email", "mail/send", "https://example.com/mail", "mail@example.com",
                   "githubactions.yml", "https://github.com/dockercompose", "GitHubActions",
                   "GitHubActionswo", "GitHubActionswo..", "GitHubActionsnote", "GitHubActionsnotion",
                   "GitHubActionswoqzx", "GitHubActionsWotsukau", "GitHubActionswotsukau()",
