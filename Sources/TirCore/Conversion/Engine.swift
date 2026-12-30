@@ -477,7 +477,6 @@ public struct Engine: Converter {
             || name.contains(where: { "._-".contains($0) || $0.isNumber })
             || name.dropFirst().contains(where: \.isUppercase)
         if !hasLiteralSyntax {
-            // An unmarked pair of romaji words may be Japanese with a parenthetical.
             let codeName = Self.englishWords[String(name).lowercased()] != nil || japaneseReading(name) == nil
             let arguments = raw[(opening + 1)..<(call.closed ? end - 1 : end)]
             guard codeName, call.nested || japaneseReading(arguments) == nil
@@ -553,7 +552,6 @@ public struct Engine: Converter {
                domain != "io" || japaneseReading(raw[..<dot]) == nil {
                 let end = dot + 1 + domain.count
                 if end == punctuationStart { return 0..<literalEnd }
-                // A doubled consonant can belong to the first word after the period.
                 if hasPathSuffix(after: end),
                    romaji.step(keys, at: end - 1, final: true).0 != "っ" || japaneseReading(raw[..<dot]) == nil {
                     return pathRange(endingAt: end)
