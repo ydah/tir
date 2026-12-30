@@ -130,7 +130,6 @@ public struct Engine: Converter {
 
     static func isPreviewFragment(_ segment: Segment) -> Bool {
         if segment.text == "っ" || segment.text == "ッ" { return true }
-        // A later filename extension or call can still make the entire identifier literal.
         if let first = segment.raw.utf8.first, (65...90).contains(first),
            productIdentifiers[segment.raw] == segment.text { return true }
         return segment.raw == segment.text

@@ -856,7 +856,6 @@ public struct Composition: Sendable {
         phase = .choosing(generatedCount: values.count)
         guard !values.isEmpty else { return }
         paths.removeAll { values.contains($0.text) }
-        // Keep ordinary spellings on page one and eligible for session learning.
         let visible = paths.prefix(Self.pageSize).indices.dropFirst().filter { spellings.contains(paths[$0].text) }
         let start = max(1, Self.pageSize - values.count - visible.count)
         for (offset, index) in visible.enumerated() where index > start + offset {
