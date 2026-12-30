@@ -403,15 +403,46 @@ public struct Composition: Sendable {
         refreshPreview(raw)
     }
 
+    private func stableRevision(in candidates: [Candidate], fixed: [Segment]) -> Int? {
+        guard !fixed.isEmpty, context.isEmpty, preferences.isEmpty, corrections.isEmpty, !engine.hasUserEntries,
+              candidates.count > 1, candidates[0].cost < candidates[1].cost else { return nil }
+        let current = segments
+        let best = candidates[0]
+        guard best.segments.count == current.count,
+              let index = fixed.indices.first(where: { fixed[$0] != best.segments[$0] }),
+              best.segments[index].raw == fixed[index].raw,
+              best.segments[(index + 1)...] == current[(index + 1)...] else { return nil }
+
+        // Only switch between a word and its reading. Keep an established choice between homophones.
+        let reading = engine.reading(fixed[index].raw)
+        let before = fixed[index].text, after = best.segments[index].text
+        let word = before == reading ? after : before
+        func kana(_ scalar: Unicode.Scalar) -> Bool { (0x3041...0x3096).contains(scalar.value) || scalar == "ー" }
+        guard before == reading || after == reading, !reading.isEmpty, reading.unicodeScalars.allSatisfy(kana),
+              word.unicodeScalars.contains(where: { $0.properties.isIdeographic }),
+              word.unicodeScalars.allSatisfy({ kana($0) || $0.properties.isIdeographic }) else { return nil }
+
+        // Require two positive replay observations of advantage within the same ordered whole search.
+        let shown = marked
+        guard let prior = candidates.first(where: { $0.text == shown }), prior.segments == current,
+              Int128(prior.cost) - Int128(best.cost) >= 1_600,
+              zip(candidates, candidates.dropFirst()).allSatisfy({ $0.cost <= $1.cost }) else { return nil }
+        return index
+    }
+
     public mutating func offer(_ candidates: [Candidate], generation: Int, rerankingPreview: Bool = false) {
         guard generation == self.generation, phase == .typing, !raw.isEmpty else { return }
         let valid = candidates.filter {
             $0.segments.map(\.raw).joined() == raw && !$0.text.isEmpty
         }
         guard !valid.isEmpty else { return }
+        let firstSearch = deferred == nil && !rerankingPreview
         if !live || !rerankingPreview { deferred = (valid, deferred?.changedBoundaries ?? false) }
         if live {
-            let fixed = stable()
+            var fixed = stable()
+            if firstSearch, let index = stableRevision(in: valid, fixed: fixed) {
+                fixed[index] = valid[0].segments[index]
+            }
             let preview = valid.filter { $0.segments.starts(with: fixed) }
             guard !preview.isEmpty else { return }
             let ranked = prioritize(preview, for: raw)

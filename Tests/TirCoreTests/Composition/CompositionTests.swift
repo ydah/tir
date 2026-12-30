@@ -112,6 +112,35 @@ import TirCore
     #expect(session.marked.hasPrefix("亜"))
 }
 
+@Test func onlyClearWholeSearchEvidenceCanRestoreAStableReading() {
+    var session = Composition(engine: Engine(), live: true)
+    session.handle(.text("hashihashihashi"))
+    let bridge = Segment(raw: "hashi", text: "橋")
+    let kana = Segment(raw: "hashi", text: "はし")
+    let original = Candidate(segments: [bridge, bridge, bridge], cost: 50_000)
+    let revised = Candidate(segments: [kana, bridge, bridge], cost: 48_400)
+    #expect(session.marked == "橋橋橋")
+
+    for offers in [
+        [revised],
+        [revised, original, Candidate(segments: original.segments, cost: 48_401)],
+        [Candidate(segments: revised.segments, cost: 48_401), original],
+        [Candidate(segments: [Segment(raw: "hashi", text: "箸"), bridge, bridge], cost: 0), original],
+        [Candidate(segments: [kana, kana, bridge], cost: 0), original],
+        [Candidate(segments: [kana, Segment(raw: "hashihashi", text: "橋橋")], cost: 0), original],
+    ] {
+        var unchanged = session
+        unchanged.offer(offers, generation: unchanged.generation)
+        #expect(unchanged.marked == "橋橋橋")
+    }
+    session.offer([revised, original], generation: session.generation, rerankingPreview: true)
+    #expect(session.marked == "橋橋橋")
+    session.offer([revised, original], generation: session.generation)
+    #expect(session.marked == "はし橋橋")
+    session.handle(.text("a"))
+    #expect(session.marked == "はし橋橋あ")
+}
+
 @Test(arguments: [false, true])
 func liveCandidatesReflectClippedPreviewsAndLaterReplacements(eager: Bool) {
     let engine = Engine()
