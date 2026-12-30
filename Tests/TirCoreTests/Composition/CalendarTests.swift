@@ -69,10 +69,24 @@ import Testing
     #expect(Composition.calendarChoices("らいしゅうげつよう", now: fallBack, calendar: calendar).first == "2024年11月4日")
 }
 
-@Test(arguments: [false, true])
-func calendarChoicesOfferClockFormatsOnSpace(live: Bool) throws {
-    let engine = Engine()
+@Test(arguments: [false, true], [false, true])
+func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throws {
+    let engine = try dictionary ? previewEngine("""
+    ごぜん\t0\t0\t100\t午前
+    にちじ\t0\t0\t100\t日時
+    にょじ\t0\t0\t100\t如寺
+    """) : Engine()
     for (keys, formats) in [
+        ("gozen'ichiji", ["午前1時", "01:00"]),
+        ("gozenichiji", ["午前1時", "01:00"]),
+        ("gozennichiji", ["午前1時", "01:00"]),
+        ("gozennichijiippun", ["午前1時1分", "01:01"]),
+        ("gozenniji", ["午前2時", "02:00"]),
+        ("gozen'niji", ["午前2時", "02:00"]),
+        ("gozen'yoji", ["午前4時", "04:00"]),
+        ("gozenyoji", ["午前4時", "04:00"]),
+        ("gozennyoji", ["午前4時", "04:00"]),
+        ("gozennyojihan", ["午前4時半", "04:30"]),
         ("gozenhachiji", ["午前8時", "08:00"]),
         ("gogosanjihan", ["午後3時半", "15:30"]),
         ("nijijuugofun", ["2時15分", "02:15"]),
@@ -88,8 +102,8 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool) throws {
         var direct = session
         #expect(direct.handle(.enter) == (live ? session.marked : engine.reading(keys)))
         session.handle(.space)
-        #expect(Array(session.choices.prefix(1 + formats.count)) == [first] + formats)
-        #expect(session.handle(.text("2")) == formats[0])
+        #expect(Array(session.choices.prefix(1 + formats.count)) == [first] + formats, Comment(rawValue: keys))
+        #expect(session.handle(.text("2")) == formats[0], Comment(rawValue: keys))
         #expect(session.preferences.isEmpty)
     }
 }
