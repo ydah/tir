@@ -420,6 +420,9 @@ public struct Engine: Converter {
 
     private func path(in raw: [Character], keys: [Character], firstSlash: Int?, preview: Bool = false) -> Range<Int>? {
         let componentStart = (raw.lastIndex(of: "/") ?? -1) + 1
+        let punctuationStart = raw.lastIndex(where: { !".,。、".contains($0) }).map { $0 + 1 } ?? 0
+        let literalEnd = punctuationStart + raw[punctuationStart...].prefix(while: { ".,".contains($0) }).count
+        let trailingPeriod = raw[punctuationStart...].contains(".")
         let directories = [
             "app", "bin", "build", "cache", "config", "desktop", "docs", "documents", "downloads", "etc", "home", "lib",
             "logs", "log", "opt", "src", "tests", "test", "tmp", "usr", "var",
@@ -458,11 +461,12 @@ public struct Engine: Converter {
                             ".gitconfig", ".editorconfig", ".dockerignore", ".npmrc", ".bashrc", ".zshrc", ".profile"]
             if let name = dotfiles.first(where: { raw[componentStart...].starts(with: $0) }) {
                 let end = componentStart + name.count
-                if end == raw.count || hasPathSuffix(after: end) { return pathRange(endingAt: end) }
+                if end == punctuationStart { return 0..<literalEnd }
+                if hasPathSuffix(after: end) { return pathRange(endingAt: end) }
                 if raw[componentStart...].allSatisfy(isPathCharacter) { return 0..<raw.count }
             }
         }
-        if let dot = raw.lastIndex(of: "."), componentStart < dot, raw[..<dot].allSatisfy(isPathCharacter) {
+        if let dot = raw[..<punctuationStart].lastIndex(of: "."), componentStart < dot, raw[..<dot].allSatisfy(isPathCharacter) {
             // Match longer extensions before their prefixes so only the suffix is read as Japanese.
             let extensions = ["swiftinterface", "swiftmodule", "swiftdoc", "jsonnet", "config", "jsonl", "swift",
                               "toml", "yaml", "json", "html", "jpeg", "lock", "txt", "yml", "css", "csv", "tsv",
@@ -471,7 +475,12 @@ public struct Engine: Converter {
             let suffix = raw[(dot + 1)...]
             if let ext = extensions.first(where: { suffix.starts(with: $0) }) {
                 let end = dot + 1 + ext.count
-                if end == raw.count || hasPathSuffix(after: end) || (preview && raw[end...].allSatisfy(isPathCharacter)) {
+                if end == punctuationStart { return 0..<literalEnd }
+                // If both sides of the dot read as kana, a final period may end a Japanese clause.
+                let ambiguousExtension = trailingPeriod && firstSlash == nil && raw[end].isASCII
+                    && japaneseReading(suffix.prefix(ext.count)) != nil && japaneseReading(raw[..<dot]) != nil
+                if (!ambiguousExtension && hasPathSuffix(after: end))
+                    || (preview && !trailingPeriod && raw[end...].allSatisfy(isPathCharacter)) {
                     return pathRange(endingAt: end)
                 }
             } else if preview, !suffix.isEmpty, extensions.contains(where: { $0.starts(with: suffix) }) {
