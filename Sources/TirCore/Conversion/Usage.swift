@@ -744,6 +744,13 @@ struct Usage: Sendable {
         prefer("た", "経", after: elapsedTime, endings: ["つ", "ち", "てば"])
         prefer("たっ", "経っ", after: elapsedTime, before: ["た", "て"], requireBoth: true)
         prefer("とし", "年", before: ["がたつ", "がたって", "がたった"])
+        let waitTimes = [
+            "きょう", "あす", "あした", "あさって", "こんや", "ゆうがた", "今日", "明日", "明後日", "今夜", "夕方",
+            "いっぷん", "さんぷん", "よんぷん", "ろっぷん", "じゅっぷん", "なんぷん",
+            "じかん", "時間",
+        ] + Set(hourNumbers.values).flatMap { [$0 + "分", $0 + "時間"] }
+        prefer("まつ", "待つ", after: waitTimes, atPhraseEnd: true)
+        prefer("まつ", "待つ", after: waitTimes, before: ["ね", "よ", "ぞ", "よね"], requireBoth: true, atPhraseEnd: true)
         let vacancies = ["せきが", "くうせきが", "すぺーすが", "わくが", "ちゅうしゃじょうが",
                          "席が", "空席が", "スペースが", "枠が", "駐車場が", "座席が"]
         prefer("あ", "空", after: vacancies, endings: ["く", "き", "けば"])
