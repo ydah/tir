@@ -474,23 +474,43 @@ public struct Engine: Converter {
             }
         }
         if let dot = raw[..<punctuationStart].lastIndex(of: "."), componentStart < dot, raw[..<dot].allSatisfy(isPathCharacter) {
+            let suffix = raw[(dot + 1)...]
+            let ending = raw[(dot + 1)..<punctuationStart]
+            if firstSlash == nil, ending.count <= 3,
+               ["com", "net", "org", "io", "dev", "jp"].contains(String(ending)),
+               raw[..<dot].split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ label in
+                   !label.isEmpty && label.first != "-" && label.last != "-"
+                       && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+               }),
+               !ending.elementsEqual("io") || japaneseReading(raw[..<dot]) == nil {
+                return 0..<literalEnd
+            }
+
             // Match longer extensions before their prefixes so only the suffix is read as Japanese.
             let extensions = ["swiftinterface", "swiftmodule", "swiftdoc", "jsonnet", "config", "jsonl", "swift",
                               "toml", "yaml", "json", "html", "jpeg", "lock", "txt", "yml", "css", "csv", "tsv",
                               "docx", "pdf", "png", "jpg", "cpp", "tsx", "jsx", "log", "env", "sql", "xml",
-                              "zip", "vue", "exe", "bak", "doc", "iso", "out", "md", "rb",
-                              "py", "js", "ts", "rs", "go", "sh", "gz", "in", "so"]
-            let suffix = raw[(dot + 1)...]
+                              "java", "php", "zip", "vue", "exe", "bak", "doc", "iso", "out", "md", "rb",
+                              "py", "js", "ts", "rs", "go", "sh", "gz", "in", "so", "c", "h"]
             if let ext = extensions.first(where: { suffix.starts(with: $0) }) {
                 let end = dot + 1 + ext.count
+                if ext == "java", firstSlash == nil, japaneseReading(raw[..<dot]) != nil { return nil }
                 if end == punctuationStart { return 0..<literalEnd }
+                let splitsMora: Bool
+                if ext.count == 1, firstSlash == nil {
+                    let (mora, length) = romaji.step(keys, at: dot + 1, final: true)
+                    splitsMora = length > 1 || (mora == "っ" && japaneseReading(raw[..<dot]) != nil)
+                } else {
+                    splitsMora = false
+                }
                 let ambiguousExtension = trailingPeriod && firstSlash == nil && raw[end].isASCII
                     && japaneseReading(suffix.prefix(ext.count)) != nil && japaneseReading(raw[..<dot]) != nil
-                if (!ambiguousExtension && hasPathSuffix(after: end))
-                    || (preview && !trailingPeriod && raw[end...].allSatisfy(isPathCharacter)) {
+                if (!splitsMora && !ambiguousExtension && hasPathSuffix(after: end))
+                    || (preview && ext.count > 1 && !trailingPeriod && raw[end...].allSatisfy(isPathCharacter)) {
                     return pathRange(endingAt: end)
                 }
-            } else if preview, !suffix.isEmpty, extensions.contains(where: { $0.starts(with: suffix) }) {
+            }
+            if preview, !suffix.isEmpty, extensions.contains(where: { $0.starts(with: suffix) }) {
                 return pathRange(endingAt: raw.count)
             }
         }
