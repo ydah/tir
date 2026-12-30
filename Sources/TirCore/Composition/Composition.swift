@@ -925,10 +925,10 @@ public struct Composition: Sendable {
 
     private mutating func ambiguousFileChoice() -> String? {
         guard raw.utf8.dropLast().contains(UInt8(ascii: ".")), raw.count <= Engine.conversionLimit,
-              engine.previewFile(in: raw, includingIncomplete: false) == nil else { return nil }
+              engine.fileRange(in: raw, mode: .conversion) == nil else { return nil }
         if raw.last == "." {
             let clause = String(raw.dropLast())
-            if let file = engine.previewFile(in: clause, includingIncomplete: false),
+            if let file = engine.fileRange(in: clause, mode: .conversion),
                let candidate = ranked(clause).first(where: { $0.segments.first?.raw.count == file.upperBound }) {
                 return candidate.text + engine.reading(".")
             }
@@ -937,7 +937,7 @@ public struct Composition: Sendable {
               let dot = parts.firstIndex(of: Segment(raw: ".", text: "。")),
               dot + 2 < parts.count, Engine.isParticle(parts[dot + 2].text) else { return nil }
         let filename = parts.prefix(dot + 2).map(\.raw).joined()
-        guard engine.previewFile(in: filename, includingIncomplete: false) == 0..<filename.count else { return nil }
+        guard engine.fileRange(in: filename, mode: .alternative) == 0..<filename.count else { return nil }
         return filename + parts.dropFirst(dot + 2).map(\.text).joined()
     }
 

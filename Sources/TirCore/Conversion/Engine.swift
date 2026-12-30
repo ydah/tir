@@ -412,19 +412,21 @@ public struct Engine: Converter {
         return kana.dropFirst(particle.count)
     }
 
-    func previewFile(in input: String, includingIncomplete: Bool = true) -> Range<Int>? {
+    enum FileMatch { case preview, conversion, alternative }
+
+    func fileRange(in input: String, mode: FileMatch) -> Range<Int>? {
         guard input.utf8.contains(UInt8(ascii: ".")) else { return nil }
         let raw = Array(input)
         guard raw.count <= Self.conversionLimit else { return nil }
         return path(in: raw, keys: normalized(input, characters: raw), firstSlash: raw.firstIndex(of: "/"),
-                    preview: includingIncomplete)
+                    mode: mode)
     }
 
     func previewIdentifier(in input: String, includingIncomplete: Bool = true) -> Range<Int>? {
         if input.utf8.contains(UInt8(ascii: "(")), let call = callIdentifier(in: Array(input)) {
             return call
         }
-        return previewFile(in: input, includingIncomplete: includingIncomplete)
+        return fileRange(in: input, mode: includingIncomplete ? .preview : .conversion)
     }
 
     private func callIdentifier(in raw: [Character]) -> Range<Int>? {
@@ -514,7 +516,7 @@ public struct Engine: Converter {
         return 0..<end
     }
 
-    private func path(in raw: [Character], keys: [Character], firstSlash: Int?, preview: Bool = false) -> Range<Int>? {
+    private func path(in raw: [Character], keys: [Character], firstSlash: Int?, mode: FileMatch = .conversion) -> Range<Int>? {
         let componentStart = (raw.lastIndex(of: "/") ?? -1) + 1
         let punctuationStart = raw.lastIndex(where: { !".,。、".contains($0) }).map { $0 + 1 } ?? 0
         let literalEnd = punctuationStart + raw[punctuationStart...].prefix(while: { ".,".contains($0) }).count
@@ -571,7 +573,7 @@ public struct Engine: Converter {
                    !label.isEmpty && label.first != "-" && label.last != "-"
                        && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
                }),
-               domain != "io" || japaneseReading(raw[..<dot]) == nil {
+               domain != "io" || mode == .alternative || japaneseReading(raw[..<dot]) == nil {
                 let end = dot + 1 + domain.count
                 if end == punctuationStart { return 0..<literalEnd }
                 if hasPathSuffix(after: end),
@@ -588,7 +590,7 @@ public struct Engine: Converter {
                               "py", "js", "ts", "rs", "go", "sh", "gz", "in", "so", "c", "h"]
             if let ext = extensions.first(where: { suffix.starts(with: $0) }) {
                 let end = dot + 1 + ext.count
-                if ext == "java", firstSlash == nil, japaneseReading(raw[..<dot]) != nil { return nil }
+                if ext == "java", firstSlash == nil, mode != .alternative, japaneseReading(raw[..<dot]) != nil { return nil }
                 if end == punctuationStart { return 0..<literalEnd }
                 if ["in", "iso", "so"].contains(ext), firstSlash == nil, raw[end].isASCII,
                    raw[..<dot].allSatisfy(\.isLetter), Self.englishWords[String(keys[..<dot])] == nil {
@@ -619,11 +621,11 @@ public struct Engine: Converter {
                 let ambiguousExtension = trailingPeriod && firstSlash == nil && raw[end].isASCII
                     && japaneseReading(suffix.prefix(ext.count)) != nil && japaneseReading(raw[..<dot]) != nil
                 if (!splitsMora && !ambiguousExtension && hasPathSuffix(after: end))
-                    || (preview && ext.count > 1 && !trailingPeriod && raw[end...].allSatisfy(isPathCharacter)) {
+                    || (mode == .preview && ext.count > 1 && !trailingPeriod && raw[end...].allSatisfy(isPathCharacter)) {
                     return pathRange(endingAt: end)
                 }
             }
-            if preview, !suffix.isEmpty, extensions.contains(where: { $0.starts(with: suffix) }) {
+            if mode == .preview, !suffix.isEmpty, extensions.contains(where: { $0.starts(with: suffix) }) {
                 return pathRange(endingAt: raw.count)
             }
         }
@@ -654,7 +656,7 @@ public struct Engine: Converter {
         if raw.count == 2 { return uppercase ? 0..<2 : nil }
         guard "hjkl-".contains(keys[1]), !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
         let firstSplit = raw[0].isUppercase && raw[1].isUppercase && !raw.contains("(")
-            && (!raw.contains(".") || path(in: raw, keys: keys, firstSlash: nil, preview: true) == nil) ? 2 : 3
+            && (!raw.contains(".") || path(in: raw, keys: keys, firstSlash: nil, mode: .preview) == nil) ? 2 : 3
         let end = raw.prefix(while: Self.isLiteralIdentifierKey).count
         guard end >= firstSplit, uppercase || raw[2..<end].contains(where: { $0.isUppercase || $0 == "_" })
                 || reading(raw, keys: keys, startingAt: 2).contains(where: { $0.isASCII && $0.isLetter }) else { return nil }
