@@ -27,6 +27,15 @@ if test -f Data/dictionary.bin; then
 待ち時間"
     test "$("$dev" type --live kazewosugunaosu)" = "風邪をすぐ治す
 風邪をすぐ治す"
+    test "$("$dev" type --live shougakkou)" = "小学校
+小学校"
+    test "$("$dev" type --live shuukanzasshi)" = "週刊雑誌
+週刊雑誌"
+    test "$("$dev" type rennai)" = "れんない
+恋愛"
+    test "$("$dev" convert gennin | head -2)" = "原因
+現任"
+    test "$("$dev" convert genninsha | head -1)" = "現任者"
     "$dev" convert gohenshinarigatougozaimasu | grep -Fxq 'ご返信ありがとうございます'
     "$dev" convert gokakuninyoroshikuonegaishimasu | grep -Fxq 'ご確認よろしくお願いします'
     "$dev" type --live kyouhaasakaratenkigayokattanodechikakunokouenmadeittekoushounitsuitehanashita \
