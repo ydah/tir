@@ -38,6 +38,14 @@ import TirCore
     #expect(["今日", "きょう", "キョウ", "kyou"].allSatisfy(variants.contains))
 }
 
+@Test func builtinDictionaryConvertsWorkPhrases() {
+    let engine = Engine()
+    #expect(engine.candidates("kaishanokaigi").first?.text == "会社の会議")
+    #expect(engine.candidates("ekiniatsumaru").first?.text == "駅に集まる")
+    #expect(engine.candidates("ko-dowonaosu").first?.text == "コードを直す")
+    #expect(engine.candidates("naosu").prefix(2).map(\.text) == ["直す", "治す"])
+}
+
 @Test func suggestions() {
     let engine = Engine()
     #expect(engine.completion("gith") == "GitHub")

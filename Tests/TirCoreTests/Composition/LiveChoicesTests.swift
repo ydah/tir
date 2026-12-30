@@ -168,32 +168,37 @@ func openingLiveChoicesUsesFullOffersWhileThePreviewKeepsItsPrefix(confirmsPrevi
     #expect(session.choices == offers.map(\.text))
 }
 
+private let mixedCaseInputs = [
+    ("kyouhaekidekaigiwoshitafooBar", "今日は駅で会議をshitafooBar"),
+    ("kyouhaekidemachiawasewoshitafooBar", "今日は駅でmachiawasewoshitafooBar"),
+]
+
 @Test(arguments: [Key.space, .up, .down], [false, true])
 func openingLiveChoicesKeepsJapaneseBeforeMixedCaseInput(key: Key, offered: Bool) {
-    let keys = "kyouhaekidekaigiwoshitafooBar"
-    var session = Composition(engine: Engine(), live: true)
-    for character in keys { session.handle(.text(String(character))) }
+    for (keys, preview) in mixedCaseInputs {
+        var session = Composition(engine: Engine(), live: true)
+        for character in keys { session.handle(.text(String(character))) }
 
-    if offered {
-        let raw = Candidate(segments: [Segment(raw: keys, text: keys)], cost: 0)
-        session.offer([raw], generation: session.generation)
+        if offered {
+            let raw = Candidate(segments: [Segment(raw: keys, text: keys)], cost: 0)
+            session.offer([raw], generation: session.generation)
+        }
+        #expect(session.marked == preview)
+        #expect(session.handle(key) == "")
+        #expect(session.raw == keys)
+        #expect(session.choices.first == preview)
+        #expect(session.choices.contains(keys))
+        #expect(session.handle(.enter) == preview)
     }
-    let preview = "今日は駅でkaigiwoshitafooBar"
-    #expect(session.marked == preview)
-    #expect(session.handle(key) == "")
-    #expect(session.raw == keys)
-    #expect(session.choices.first == preview)
-    #expect(session.choices.contains(keys))
-    #expect(session.handle(.enter) == preview)
 }
 
-@Test func liveSpaceRespectsAPreferenceForRawInput() {
-    let keys = "kyouhaekidekaigiwoshitafooBar"
+@Test(arguments: mixedCaseInputs)
+func liveSpaceRespectsAPreferenceForRawInput(keys: String, preview: String) {
     var session = Composition(engine: Engine(), live: true)
     session.preferences = [keys: [keys: 800]]
     for character in keys { session.handle(.text(String(character))) }
 
-    #expect(session.marked == "今日は駅でkaigiwoshitafooBar")
+    #expect(session.marked == preview)
     #expect(session.handle(.space) == keys + " ")
 }
 

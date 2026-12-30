@@ -282,7 +282,7 @@ func offersAmbiguousFileWhenExtensionIsAJapaneseWord(live: Bool, word: (String, 
 @Test func convertsTheSuffixOfAnAmbiguousFileWithTheBuiltinDictionary() {
     var session = Composition(engine: Engine())
     session.restore("main.gohanaosu.")
-    #expect(session.choices.prefix(Composition.pageSize).contains("main.goはなおす。"))
+    #expect(session.choices.prefix(Composition.pageSize).contains("main.goは直す。"))
     #expect(!session.choices.contains("main.gohanaosu。"))
 }
 

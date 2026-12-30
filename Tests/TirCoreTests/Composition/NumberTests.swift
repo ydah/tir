@@ -41,7 +41,8 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
     for (raw, expected) in [
         ("12:30kara", "12:30から"), ("9:05ni", "9:05に"), ("07:00madeni", "07:00までに"),
         ("12:30niiku", "12:30に行く"), ("8:15desu.", "8:15です。"), ("23:59までni", "23:59までに"),
-        ("9:00niatsumaru", "9:00にあつまる"),
+        ("9:00niatsumaru", "9:00に集まる"), ("9:00niowaru", "9:00におわる"),
+        ("8:45karakaigi", "8:45から会議"), ("10:00denaosu", "10:00で直す"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
