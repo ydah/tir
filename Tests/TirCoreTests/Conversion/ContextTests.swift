@@ -2,6 +2,97 @@ import Foundation
 import Testing
 import TirCore
 
+@Test func conversionContinuesACompoundAfterItsFirstHalfWasCommitted() throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    きかん	0	0	300	期間
+    きかん	1	1	100	機関
+    こうつう	0	0	2000	交通
+    でんし	0	0	2000	電子
+    かんこう	0	0	2000	観光
+    こくさい	0	0	2000	国際
+    しんせい	0	0	1200	申請
+    こうつうきかん	0	0	900	交通機関
+    しんせいきかん	1	1	400	申請機関
+    かんりきかん	0	0	100	管理機関
+    きょうと	0	0	2000	京都
+    きょうときかん	0	0	900	京\u{FA26}機関
+    しけん	0	0	2000	試験
+    しけんきかん	0	0	900	試験機関
+    試験きかん	0	0	100	試験期間
+    けんきゅう	0	0	2000	研究
+    けんきゅうきかん	2	2	900	研究機関
+    ほうそう	0	0	2000	放送
+    ほうそうきかん	0	0	-2147483648	放送機関
+    こうつうきかん	0	0	950	交通機関
+    こうつうきかん	0	0	950	公通期間
+    でんしきかん	0	0	900	電子機器
+    かんこうきげん	0	0	900	観光機関
+    かんこうきかん	0	0	900	観光\u{FE00}機関
+    こくさいきかん	0	0	900	国際機関
+    こくさいきかん	0	0	900	国際期間
+    きかんし	0	0	500	機関誌
+    を	0	0	300	を
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "3\n0\n400\n-900\n400\n0\n0\n-900\n0\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+    let plain = engine.candidates("kikan")
+    #expect(plain.first?.text == "期間")
+    #expect(engine.candidates("交通きかん").first?.text == "交通機関")
+    #expect(engine.candidates("試験きかん").first?.text == "試験期間")
+    for previous in ["通", "交通\n", "交\n通", "交通の", "電子", "観光", "国際", "道路", "申請",
+                     "管理", "放送", "京\u{FA26}", "交\u{FE00}通", "交通\u{FE00}", "\u{0600}交通"] {
+        #expect(engine.candidates("kikan", context: previous) == plain)
+    }
+    for input in ["kikanshi", "git", "12+3"] {
+        #expect(engine.candidates(input, context: "交通") == engine.candidates(input))
+    }
+    for (input, expected) in [("kikan", "機関"), ("キカン", "機関"), ("きかんを", "機関を")] {
+        let choices = engine.candidates(input, context: "公共交通")
+        #expect(choices.first?.text == expected)
+        #expect(choices.allSatisfy { $0.segments.map(\.raw).joined() == input })
+        #expect(choices.map(\.cost) == choices.map(\.cost).sorted())
+        #expect(engine.candidates(input, context: "公共交通", limit: 1) == Array(choices.prefix(1)))
+        for eager in [false, true] {
+            var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+            session.context = "交通"
+            for key in input { session.handle(.text(String(key))) }
+            #expect(session.marked == expected)
+            #expect(session.candidates == choices)
+            #expect(session.handle(.enter) == expected)
+        }
+    }
+    var session = Composition(engine: engine, live: true)
+    session.context = "交通"
+    session.handle(.text("kikan"))
+    session.handle(.text("w"))
+    #expect(session.marked == "機関w")
+    session.context = "道路"
+    session.handle(.text("o"))
+    #expect(session.marked == "期間を")
+
+    var learned = Composition(engine: engine, live: true)
+    learned.context = "交通"
+    learned.preferences = ["kikan": ["期間": 800]]
+    learned.handle(.text("kikan"))
+    #expect(learned.marked == "期間")
+
+    let user = root.appending(path: "user.tsv")
+    try "交通きかん\t通学\n研究きかん\t研究科".write(to: user, atomically: true, encoding: .utf8)
+    let mixed = try Engine(dictionary: file, userDictionary: user)
+    #expect(mixed.candidates("交通きかん").first?.text == "通学")
+    #expect(mixed.candidates("研究きかん").first?.text == "研究科")
+    for entry in ["きかん\t帰還", "kikan\t帰還", "きかんを\t独自語"] {
+        try entry.write(to: user, atomically: true, encoding: .utf8)
+        let customized = try Engine(dictionary: file, userDictionary: user)
+        #expect(customized.candidates("kikanwo", context: "交通") == customized.candidates("kikanwo"))
+    }
+}
+
 @Test func conversionUsesWholeTopicsFromThePreviousSentence() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

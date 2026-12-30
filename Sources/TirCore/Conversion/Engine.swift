@@ -585,6 +585,59 @@ public struct Engine: Converter {
         return topics
     }
 
+    struct ConnectionCosts {
+        let matrix: UnsafeRawBufferPointer
+        let width: Int
+
+        func connection(_ right: Int, _ left: Int) -> Int {
+            guard UInt(bitPattern: right) < width, UInt(bitPattern: left) < width else { return 0 }
+            let bytes = matrix.loadUnaligned(fromByteOffset: 4 * (right * width + left), as: Int32.self)
+            return Int(Int32(littleEndian: bytes))
+        }
+
+        func standalone(_ word: Word) -> Int {
+            connection(0, word.left) + word.cost + connection(word.right, 0)
+        }
+    }
+
+    private func compoundPreference(_ kana: String, words: [Word], after end: Int, in keys: [Character],
+                                   context: String, dictionary: Mozc, lookups: inout Mozc.Lookups?) -> (text: String, bonus: Int)? {
+        func isPair(_ text: String) -> Bool {
+            text.utf8.count <= 8 && text.unicodeScalars.count == 2 && text.unicodeScalars.allSatisfy(\.properties.isIdeographic)
+        }
+        guard words.count > 1, (6...24).contains(kana.utf8.count),
+              kana.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
+              end == keys.count || "はがをにでのともへ。！？、!?".contains(romaji.step(keys, at: end, final: true).0)
+                  || (keys.count - end <= 3 && keys[end...].allSatisfy(\.isASCII) && romaji.prefixes.contains(String(keys[end...])))
+        else { return nil }
+        let tail = context.unicodeScalars.suffix(2)
+        guard tail.count == 2, tail.allSatisfy(\.properties.isIdeographic),
+              let start = tail.startIndex.samePosition(in: context),
+              words.contains(where: { isPair($0.text) }),
+              words.dropFirst().contains(where: { $0.text != words[0].text }) else { return nil }
+        let prefix = String(context[start...])
+        let key = prefix + kana
+        let compounds = lookups?.words(key, in: dictionary) ?? dictionary.words(key)
+        var match: String?
+        for compound in compounds.words where compound.text.utf8.count <= 16 && compound.text.utf8.starts(with: prefix.utf8) {
+            let suffix = String(compound.text.unicodeScalars.dropFirst(2))
+            guard isPair(suffix), words.contains(where: { $0.text.utf8.elementsEqual(suffix.utf8) }) else { continue }
+            if let match, match != suffix { return nil }
+            match = suffix
+        }
+        guard let match else { return nil }
+        return dictionary.withConnectionMatrix { matrix, width in
+            let costs = ConnectionCosts(matrix: matrix, width: width)
+            func cost(_ rows: [Word], _ text: String) -> Int? {
+                rows.lazy.filter { $0.text.utf8.elementsEqual(text.utf8) }.map(costs.standalone).min()
+            }
+            guard let continuation = cost(compounds.words, prefix + match),
+                  let best = words.lazy.map(costs.standalone).min(), continuation <= best,
+                  let target = cost(words, match) else { return nil }
+            return (match, min(3600, target - best + 500))
+        }
+    }
+
     private static func hasPastNarrative(_ kana: String) -> Bool {
         guard kana.hasPrefix("きのうは") else { return false }
         var clause = kana.dropFirst(4)
@@ -1118,9 +1171,13 @@ public struct Engine: Converter {
                             cues[following] = .choice
                         }
                     }
-                    let preference = matches.words.isEmpty ? nil : cue?.preferredVerb(kana)
+                    var preference = matches.words.isEmpty ? nil : cue?.preferredVerb(kana)
                         ?? everydayPreference(for: kana, after: end, in: keys, cue: cue)
                         ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext)
+                    if i == 0, !context.isEmpty, preference == nil, !hasUserOverride, identifier == nil, englishPrefixEnd == nil {
+                        preference = compoundPreference(kana, words: matches.words, after: end, in: keys,
+                                                        context: context, dictionary: lexicon, lookups: &lookups)
+                    }
                     if kana == "けんしん", let preference, preference.text == "健診",
                        !matches.words.contains(where: { $0.text == preference.text }),
                        let exam = matches.words.first(where: { $0.text == "検診" }) {
@@ -1266,12 +1323,7 @@ public struct Engine: Converter {
         }
 
         func search(_ matrix: UnsafeRawBufferPointer, _ width: Int) -> [Candidate] {
-            func connection(_ right: Int, _ left: Int) -> Int {
-                guard UInt(bitPattern: right) < width, UInt(bitPattern: left) < width else { return 0 }
-                let bytes = matrix.loadUnaligned(fromByteOffset: 4 * (right * width + left), as: Int32.self)
-                return Int(Int32(littleEndian: bytes))
-            }
-
+            let costs = ConnectionCosts(matrix: matrix, width: width)
             func connectionCostIndex(_ pos: Int) -> Int {
                 UInt(bitPattern: pos) < width ? pos : width
             }
@@ -1296,7 +1348,7 @@ public struct Engine: Converter {
                 for edge in row {
                     let right = connectionCostIndex(edge.word.right)
                     reachable[edge.end] = true
-                    remainingCost[edge.end * stride + rightSlots[right]] = edge.end == end ? connection(right, 0) : 0
+                    remainingCost[edge.end * stride + rightSlots[right]] = edge.end == end ? costs.connection(right, 0) : 0
                 }
             }
             var byLeft = [Int](repeating: .max, count: width + 1)
@@ -1313,7 +1365,7 @@ public struct Engine: Converter {
                 for (slot, right) in rightPOS.enumerated() where remainingCost[i * stride + slot] != .max {
                     var cheapest = Int.max
                     for left in leftPOS {
-                        cheapest = min(cheapest, byLeft[left] + connection(right, left))
+                        cheapest = min(cheapest, byLeft[left] + costs.connection(right, left))
                     }
                     remainingCost[i * stride + slot] = cheapest
                 }
@@ -1334,7 +1386,7 @@ public struct Engine: Converter {
                     let nextRight = connectionCostIndex(edge.word.right)
                     let rest = remainingCost[edge.end * stride + rightSlots[nextRight]]
                     guard rest != .max else { continue }
-                    let nextCost = cost + edge.word.cost + connection(right, edge.word.left)
+                    let nextCost = cost + edge.word.cost + costs.connection(right, edge.word.left)
                     let path = Path(parent: parent, edge: index, end: edge.end, cost: nextCost,
                                     estimate: nextCost + rest, order: order)
                     order += 1

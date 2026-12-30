@@ -11,7 +11,7 @@ struct Word: Sendable {
 // UInt32 row offsets, then UTF-8 rows sorted by reading. All integers are little endian.
 struct Mozc: Sendable {
     struct Lookups: Sendable {
-        private struct Reading: Hashable, Sendable {
+        fileprivate struct Reading: Hashable, Sendable {
             let text: String
 
             static func == (lhs: Reading, rhs: Reading) -> Bool {
@@ -133,18 +133,6 @@ extension Engine {
         let corrupt = CocoaError(.fileReadCorruptFile)
         let tsv = directory.appending(path: "romanji-hiragana.tsv")
         let romaji = FileManager.default.fileExists(atPath: tsv.path) ? try Data(contentsOf: tsv) : Data()
-        var rows = [Substring]()
-        for url in files.sorted(by: { $0.path < $1.path }) where url.lastPathComponent.hasPrefix("dictionary") && url.pathExtension == "txt" {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            for row in text.split(whereSeparator: \.isNewline) where !row.hasPrefix("#") {
-                let f = row.split(separator: "\t", omittingEmptySubsequences: false)
-                guard f.count >= 5, !f[0].isEmpty, UInt16(f[1]) != nil, UInt16(f[2]) != nil,
-                      Int32(f[3]) != nil, !f[4].isEmpty else { throw corrupt }
-                rows.append(row)
-            }
-        }
-        guard !rows.isEmpty else { throw corrupt }
-        rows.sort { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         var width = 0
         var costs = Data()
         let matrix = directory.appending(path: "connection_single_column.txt")
@@ -158,6 +146,51 @@ extension Engine {
                 costs.put(UInt32(bitPattern: cost))
             }
         }
+        var rows = [Substring]()
+        var pairCosts = [Mozc.Lookups.Reading: Int]()
+        var compounds = [Substring]()
+        var writtenReadings = Set<Substring>()
+        let userBoundary = costs.withUnsafeBytes { 2 * ConnectionCosts(matrix: $0, width: width).connection(0, 0) }
+        for url in files.sorted(by: { $0.path < $1.path }) where url.lastPathComponent.hasPrefix("dictionary") && url.pathExtension == "txt" {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            for row in text.split(whereSeparator: \.isNewline) where !row.hasPrefix("#") {
+                let f = row.split(separator: "\t", omittingEmptySubsequences: false)
+                guard f.count >= 5, !f[0].isEmpty, let left = UInt16(f[1]), let right = UInt16(f[2]),
+                      let cost = Int32(f[3]), !f[4].isEmpty else { throw corrupt }
+                rows.append(row)
+                if f[0].unicodeScalars.first?.properties.isIdeographic == true { writtenReadings.insert(f[0]) }
+                guard width > 0, (6...16).contains(f[4].utf8.count), f[0].utf8.count <= 48,
+                      f[4].unicodeScalars.allSatisfy(\.properties.isIdeographic),
+                      f[0].unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }) else { continue }
+                let count = f[4].unicodeScalars.count
+                guard count == 2 || count == 4 else { continue }
+                let word = Word(text: String(f[4]), cost: Int(cost), left: Int(left), right: Int(right))
+                let total = costs.withUnsafeBytes { ConnectionCosts(matrix: $0, width: width).standalone(word) }
+                if count == 2 {
+                    let key = Mozc.Lookups.Reading(text: word.text + f[0])
+                    pairCosts[key] = min(total, pairCosts[key, default: .max])
+                } else if total - word.cost >= userBoundary {
+                    compounds.append(row)
+                }
+            }
+        }
+        guard !rows.isEmpty else { throw corrupt }
+        for row in compounds {
+            let f = row.split(separator: "\t", omittingEmptySubsequences: false)
+            let head = f[4].prefix(2), tail = f[4].suffix(2)
+            for index in f[0].indices.dropFirst(2).dropLast() {
+                let prefix = f[0][..<index], suffix = f[0][index...]
+                guard suffix.utf8.count <= 24, let committed = pairCosts[.init(text: String(head + prefix))],
+                      pairCosts[.init(text: String(tail + suffix))] != nil,
+                      !writtenReadings.contains(head + suffix) else { continue }
+                // Discount the committed half of 交通きかん, leaving one learned choice ahead of a weak match.
+                guard let joint = Int(f[3]), let remaining = Int32(exactly: joint - committed + Replay.wholeChoiceBonus)
+                else { continue }
+                let alias = "\(head)\(suffix)\t\(f[1])\t\(f[2])\t\(max(0, remaining))\t\(f[4])"
+                rows.append(alias[...])
+            }
+        }
+        rows.sort { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         var bytes = Data("TIR1".utf8)
         var offset = 16 + romaji.count + costs.count + (rows.count + 1) * 4
         guard offset + rows.reduce(0, { $0 + $1.utf8.count }) <= UInt32.max else { throw corrupt }
