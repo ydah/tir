@@ -1793,6 +1793,13 @@ public struct Engine: Converter {
         return dictionary?.withConnectionMatrix(search) ?? search(UnsafeRawBufferPointer(start: nil, count: 0), 0)
     }
 
+    static func numericTime(_ input: String) -> (hour: Int, minute: Int, end: Int)? {
+        guard let first = input.utf8.first, (48...57).contains(first), input.utf8.prefix(3).contains(UInt8(ascii: ":")),
+              let match = input.prefixMatch(of: /([0-9]{1,2}):([0-9]{2})(?![0-9:])/),
+              let hour = Int(match.1), hour < 24, let minute = Int(match.2), minute < 60 else { return nil }
+        return (hour, minute, match.0.utf8.count)
+    }
+
     private static func date(_ input: String, separator: Character) -> String? {
         let parts = input.split(separator: separator, omittingEmptySubsequences: false)
         guard parts.count == 3, let year = Int(parts[0]), (1...9999).contains(year),
@@ -1808,7 +1815,7 @@ public struct Engine: Converter {
         return (year.map { "\($0)年" } ?? "") + "\(month)月\(day)日"
     }
 
-    private static let dateNumbers: [String: Int] = {
+    static let dateNumbers: [String: Int] = {
         let tens = ["", "じゅう", "にじゅう", "さんじゅう", "よんじゅう", "ごじゅう",
                     "ろくじゅう", "ななじゅう", "はちじゅう", "きゅうじゅう"]
         let units = ["": 0, "いち": 1, "に": 2, "さん": 3, "よ": 4, "よん": 4, "ご": 5,
