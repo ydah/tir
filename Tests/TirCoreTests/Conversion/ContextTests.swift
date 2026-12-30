@@ -221,8 +221,19 @@ import TirCore
     ともだち	0	0	500	友達
     と	0	0	500	と
     あそんだ	0	0	500	遊んだ
+    ほん	0	0	500	本
+    を	0	0	500	を
+    よんだ	0	0	500	読んだ
+    こうえん	0	0	500	公園
+    に	0	0	500	に
+    いった	0	0	500	行った
+    いきました	0	0	500	行きました
+    へんこう	0	0	500	変更
+    たいおうした	0	0	500	対応した
     やすみ	0	0	500	休み
     あめ	0	0	500	雨
+    きょう	0	0	500	今日
+    つかう	0	0	500	使う
     もうしこみ	0	0	500	申し込み
     だった	0	0	500	だった
     でした	0	0	500	でした
@@ -239,8 +250,13 @@ import TirCore
         ("kinouhayasumideshita", "昨日は休みでした"),
         ("きのうはやすみでした", "昨日は休みでした"),
         ("kinouhayasumidatta", "昨日は休みだった"),
+        ("kinouhayasumidatta.kyouhatsukau.", "昨日は休みだった。今日は使う。"),
         ("きのうはあめでした", "昨日は雨でした"),
         ("kinouhatomodachitoasonda", "昨日は友達と遊んだ"),
+        ("kinouhahonwoyonda", "昨日は本を読んだ"),
+        ("kinouhakouenniitta", "昨日は公園に行った"),
+        ("kinouhakouenniikimashita", "昨日は公園に行きました"),
+        ("kinouhahenkounitaioushita", "機能は変更に対応した"),
         ("kinou", "機能"),
         ("kinouhabenridesu", "機能は便利です"),
         ("kinouhabenrideshita", "機能は便利でした"),
@@ -251,13 +267,31 @@ import TirCore
         let candidates = engine.candidates(input)
         #expect(candidates.first?.text == expected)
         #expect(candidates.first?.segments.map(\.raw).joined() == input)
+        for eager in [false, true] {
+            var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+            for key in input { session.handle(.text(String(key))) }
+            #expect(session.marked == expected)
+            #expect(session.handle(.enter) == expected)
+        }
     }
-    #expect(engine.candidates("kinouhayasumideshita", context: "新しい機能を追加しました。").first?.text == "機能は休みでした")
-
+    let input = "kinouhayasumideshita"
+    let technicalContext = "新しい機能を追加しました。"
+    #expect(engine.candidates(input, context: technicalContext).first?.text == "機能は休みでした")
     let user = root.appending(path: "user.tsv")
     try "きのう\t紀能\n".write(to: user, atomically: true, encoding: .utf8)
     let customized = try Engine(dictionary: file, userDictionary: user)
-    #expect(customized.candidates("kinouhayasumideshita").first?.text == "紀能は休みでした")
+    #expect(customized.candidates(input).first?.text == "紀能は休みでした")
+    for (engine, context, preferences, expected) in [
+        (engine, technicalContext, [:], "機能は休みでした"),
+        (engine, "", ["kinou": ["機能": 800]], "機能は休みでした"),
+        (customized, "", [:], "紀能は休みでした"),
+    ] {
+        var session = Composition(engine: engine, live: true)
+        session.context = context
+        session.preferences = preferences
+        for key in input { session.handle(.text(String(key))) }
+        #expect(session.handle(.enter) == expected)
+    }
 }
 
 @Test func localWordChoiceRespectsParticlesSpellingAndUserEntries() throws {
