@@ -32,9 +32,10 @@ import TirCore
     かぜ	0	0	300	風
     かぜ	0	0	500	風邪
     すぐ	0	0	300	すぐ
+    すぐ	0	1	250	直ぐ
     はやく	0	0	300	早く
-    なおす	0	0	300	直す
-    なおす	0	0	500	治す
+    なおす	2	0	300	直す
+    なおす	2	0	500	治す
     なおし	0	0	300	直し
     なおし	0	0	500	治し
     たい	0	0	300	たい
@@ -48,7 +49,8 @@ import TirCore
     みじかく	0	0	300	短く
     きった	0	0	300	切った
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    // Prefer 直ぐ while the verb is incomplete and すぐ once it is available.
+    try "3\n0\n0\n0\n0\n0\n200\n0\n0\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     try Engine.buildDictionary(from: root, to: file)
     let engine = try Engine(dictionary: file, userDictionary: nil)
 
@@ -75,6 +77,8 @@ import TirCore
 
     for (input, expected) in [
         ("kazewosugunaosu", "風邪をすぐ治す"),
+        ("かぜをすぐなおす", "風邪をすぐ治す"),
+        ("カゼヲスグナオス", "風邪をすぐ治す"),
         ("kazewohayakunaoshitai", "風邪を早く治したい"),
         ("kamiwosukoshikiru", "髪を少し切る"),
         ("kamiwomijikakukitta", "髪を短く切った"),
