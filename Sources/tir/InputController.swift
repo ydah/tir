@@ -162,7 +162,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
                 ranking = Task { [weak self] in
                     let ranked = await Reranker.shared.rank(paths, context: context)
                     guard let self, !Task.isCancelled, self.allowed, self.state.generation == generation,
-                          let client = self.client() else { return }
+                          ranked != paths, let client = self.client() else { return }
                     self.state.offer(ranked, generation: generation, rerankingPreview: true)
                     self.render(client)
                 }

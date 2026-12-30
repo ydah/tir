@@ -538,7 +538,7 @@ public struct Composition: Sendable {
             }
             let preview = valid.filter { $0.segments.starts(with: fixed) }
             guard !preview.isEmpty else { return }
-            let ranked = prioritize(preview, for: raw)
+            var ranked = prioritize(preview, for: raw)
             if !rerankingPreview {
                 let current = marked
                 let offered = ranked[0]
@@ -552,6 +552,10 @@ public struct Composition: Sendable {
                        ranked.contains(where: { $0.text == current }) { return }
                     deferred?.changedBoundaries = true
                 }
+            }
+            if rerankingPreview, self.preview == .whole, deferred == nil, preview.count < valid.count {
+                let retained = Set(ranked.lazy.map(\.text))
+                ranked += self.candidates.filter { !$0.segments.starts(with: fixed) && !retained.contains($0.text) }
             }
             stableCount = fixed.count
             paths = ranked
