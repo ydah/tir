@@ -250,6 +250,31 @@ func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
 }
 
 @Test(arguments: [false, true])
+func livePreviewKeepsAContractedKanaPairEditable(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    た\t0\t0\t100\tた
+    ん\t0\t0\t100\tん
+    じ\t0\t0\t100\tじ
+    ょ\t0\t0\t100\tょ
+    じょう\t0\t0\t100\t条
+    じょうび\t0\t0\t100\t常備
+    たんじょう\t0\t0\t100\t誕生
+    たんじょうび\t0\t0\t100\t誕生日
+    おめでとう\t0\t0\t100\tおめでとう
+    """)
+
+    for input in ["たんじょうびおめでとう", "タンジョウビオメデトウ"] {
+        var session = Composition(engine: engine, live: true)
+        for key in input {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == "誕生日おめでとう", "\(input)")
+        #expect(session.handle(.enter) == "誕生日おめでとう", "\(input)")
+    }
+}
+
+@Test(arguments: [false, true])
 func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
     let engine = try previewEngine("""
     ようじ\t0\t0\t300\t幼児
