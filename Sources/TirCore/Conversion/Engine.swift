@@ -596,14 +596,17 @@ public struct Engine: Converter {
         if kana == "かい" {
             guard end < keys.count, "たて".contains(romaji.step(keys, at: end, final: true).0) else { return nil }
         }
+        let prefixLimit = 24
         let prefix: String?
         if (start > 0 || !context.isEmpty), choices.contains(where: { !$0.left.isEmpty }) {
-            let prefixKeys = Array(keys[..<start].suffix(24))
+            let prefixKeys = Array(keys[..<start].suffix(prefixLimit))
             prefix = reading(prefixKeys, keys: prefixKeys)
         } else {
             prefix = nil
         }
-        let preceding = prefix.map { start < 8 ? String(context.suffix(8)) + $0 : $0 } ?? ""
+        let preceding = prefix.map {
+            !context.isEmpty && start <= prefixLimit && $0.count < 8 ? String(context.suffix(8)) + $0 : $0
+        } ?? ""
         func atBoundary(_ index: Int) -> Bool {
             index == keys.count || "、。！？,.!?".contains(keys[index])
         }
@@ -641,7 +644,7 @@ public struct Engine: Converter {
         }
         if let direct = match(before: nil, after: nil) { return direct }
         let beforeModifier = prefix.flatMap {
-            Usage.beforeModifier(start <= 24 ? context + $0 : $0).map(String.init)
+            Usage.beforeModifier(start <= prefixLimit ? context + $0 : $0).map(String.init)
         }
         var afterModifier: Int?
         if end < keys.count, choices.contains(where: { !$0.right.isEmpty }) {
