@@ -196,7 +196,7 @@ public struct Engine: Converter {
         let matches = lookups?.words(kana, in: dictionary) ?? dictionary.words(kana)
         guard matches.hasLonger else { return false }
         if text.isEmpty { return true }
-        let completed = reading(input + text, final: false)
+        let completed = reading(input + text)
         return !(lookups?.words(completed, in: dictionary) ?? dictionary.words(completed)).words.isEmpty
     }
 
