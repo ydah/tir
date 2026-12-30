@@ -968,7 +968,7 @@ public struct Engine: Converter {
            romaji.prefixes.contains(String(keys[end...])) { return true }
 
         let tails: [Substring] = switch next {
-        case "だ": ["", "が", "から", "け", "けど", "し", "った", "ったので", "ったら", "と", "ね", "よ", "ろ", "ろう"]
+        case "だ": ["", "が", "から", "け", "けど", "し", "った", "ったら", "と", "ね", "よ", "ろ", "ろう"]
         case "か": ["ら"]
         case "ま": ["で"]
         case "な": ["ら", "らば"]
@@ -976,7 +976,9 @@ public struct Engine: Converter {
         }
         return tails.contains { tail in
             guard let following = consumeKana(tail, in: keys, at: end + length) else { return false }
-            return following == keys.count || punctuation.contains(romaji.step(keys, at: following, final: true).0)
+            if following == keys.count { return true }
+            let (particle, _) = romaji.step(keys, at: following, final: true)
+            return punctuation.contains(particle) || (tail == "った" && (particle == "か" || particle == "の"))
         }
     }
 

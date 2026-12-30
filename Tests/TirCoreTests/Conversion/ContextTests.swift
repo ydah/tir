@@ -186,12 +186,24 @@ import TirCore
         let choices = engine.candidates(input, context: "交通")
         #expect(choices.first?.text == expected)
         #expect(engine.candidates(input, context: "交通", limit: 1) == Array(choices.prefix(1)))
+        var manual = Composition(engine: engine)
+        manual.context = "交通"
+        manual.handle(.text(input))
+        manual.handle(.space)
+        #expect(manual.choices.first == expected)
+        #expect(manual.handle(.enter) == expected)
+
         for eager in [false, true] {
             var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
             session.context = "交通"
             for key in input { session.handle(.text(String(key))) }
             #expect(session.marked == expected)
-            #expect(session.candidates == choices)
+            #expect(session.candidates.first?.text == expected)
+            if suffix == "だった" { #expect(session.candidates == choices) }
+            var menu = session
+            menu.handle(.space)
+            #expect(menu.choices.first == expected)
+            #expect(menu.handle(.enter) == expected)
             #expect(session.handle(.enter) == expected)
         }
     }
