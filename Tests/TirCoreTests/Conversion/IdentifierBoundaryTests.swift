@@ -203,9 +203,9 @@ func keepsTrailingPunctuationAfterFiles(eager: Bool, idleSearch: Bool) throws {
     ほん\t0\t0\t100\t本
     よんだ\t0\t0\t100\t読んだ
     ごはっと\t0\t0\t100\tご法度
+    はっと\t0\t0\t100\tハット
     だ\t0\t0\t100\tだ
     """)
-    #expect(engine.candidates("honwoyonda.gohattoda.").first?.text == "本を読んだ。ご法度だ。")
     let literal = [
         "rebase.swift,", "rebase.swift.", "rebase.swift。", "rebase.swift、",
         "src/rebase.swift.", "src/rebase.swift、", "rebase.swift.json.", ".env,", ".env.local.",
@@ -215,6 +215,8 @@ func keepsTrailingPunctuationAfterFiles(eager: Bool, idleSearch: Bool) throws {
         ("lib/app.rbwoyomu.", "lib/app.rbを読む。"),
         ("lib/app.gowoyomu.", "lib/app.goを読む。"),
         ("main.goをyomu.", "main.goを読む。"),
+        ("honwoyonda.gohattoda", "本を読んだ。ご法度だ"),
+        ("honwoyonda.gohattoda.", "本を読んだ。ご法度だ。"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
