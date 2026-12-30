@@ -24,7 +24,7 @@ import TirCore
     しけんきかん	0	0	900	試験機関
     試験きかん	0	0	100	試験期間
     けんきゅう	0	0	2000	研究
-    けんきゅうきかん	2	2	900	研究機関
+    けんきゅうきかん	0	0	900	研究機関
     ほうそう	0	0	2000	放送
     ほうそうきかん	0	0	-2147483648	放送機関
     こうつうきかん	0	0	950	交通機関
@@ -35,6 +35,7 @@ import TirCore
     こくさいきかん	0	0	900	国際機関
     こくさいきかん	0	0	900	国際期間
     きかんし	0	0	500	機関誌
+    し	0	0	300	師
     を	0	0	300	を
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "3\n0\n400\n-900\n400\n0\n0\n-900\n0\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -44,6 +45,7 @@ import TirCore
     #expect(plain.first?.text == "期間")
     #expect(engine.candidates("交通きかん").first?.text == "交通機関")
     #expect(engine.candidates("試験きかん").first?.text == "試験期間")
+    #expect(engine.candidates("研究kikanshi").first?.text == "研究機関師")
     for previous in ["通", "交通\n", "交\n通", "交通の", "電子", "観光", "国際", "道路", "申請",
                      "管理", "放送", "京\u{FA26}", "交\u{FE00}通", "交通\u{FE00}", "\u{0600}交通"] {
         #expect(engine.candidates("kikan", context: previous) == plain)
@@ -94,6 +96,26 @@ import TirCore
         let customized = try Engine(dictionary: file, userDictionary: user)
         #expect(customized.candidates("kikanwo", context: "交通") == customized.candidates("kikanwo"))
         if entry.hasSuffix("帰還") { #expect(customized.candidates("交通kikan").first?.text == "交通帰還") }
+    }
+    for (entry, suffixes) in [
+        ("きかんし\t広報誌", [("きかんし", "を"), ("kikanshi", "wo")]),
+        ("きかん\t帰還\nきかんし\t広報誌", [("きかんし", "を"), ("kikanshi", "wo")]),
+        ("kikan\t帰還\nkikanshi\t広報誌", [("kikanshi", "wo")]),
+    ] {
+        try entry.write(to: user, atomically: true, encoding: .utf8)
+        let customized = try Engine(dictionary: file, userDictionary: user)
+        for (suffix, particle) in suffixes {
+            for (input, expected) in [("研究" + suffix, "研究広報誌"), ("研究" + suffix + particle, "研究広報誌を")] {
+                #expect(customized.candidates(input).first?.text == expected)
+                for eager in [false, true] {
+                    var session = Composition(engine: customized, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+                    for key in input { session.handle(.text(String(key))) }
+                    #expect(session.marked == expected)
+                    session.handle(.space)
+                    #expect(session.choices.first == expected)
+                }
+            }
+        }
     }
 }
 
