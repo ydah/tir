@@ -156,6 +156,9 @@ public struct Engine: Converter {
     }
 
     private static let nasalGlides = ["にゃ": "や", "にゅ": "ゆ", "にょ": "よ"]
+    private static let nasalVowels: [Character: (String, String)] = [
+        "a": ("な", "あ"), "i": ("に", "い"), "u": ("ぬ", "う"), "e": ("ね", "え"), "o": ("の", "お"),
+    ]
 
     private static func isNasalBoundary(at index: Int, in keys: [Character], part: String, length: Int) -> Bool {
         guard length > 1, keys[index] == "n", keys[index - 1] != "n" else { return false }
@@ -951,30 +954,46 @@ public struct Engine: Converter {
                         for word in matches { addAlternative(j + 1, word, costAdjustment: politeContinuation ? 0 : 5000) }
                     }
                 }
-                if length == 3, keys[j] == "n", keys[j + 1] == "y",
-                   let glide = Self.nasalGlides[part] {
-                    let alreadyNasal = j == previous + 1 && keys[previous] == "n" && kana.hasSuffix("ん")
-                    let variantPenalty = alreadyNasal && separatedGlides.contains(j) ? 0 : 2700
-                    var variant = kana + (alreadyNasal ? "" : "ん") + glide
+                let alreadyNasal = keys[j] == "n" && j == previous + 1 && keys[previous] == "n" && kana.hasSuffix("ん")
+                let glide = length == 3 && keys[j] == "n" && keys[j + 1] == "y"
+                var alternate = glide ? Self.nasalGlides[part] : nil
+                if alreadyNasal, length == 2, lookup != nil, !hasUserOverride,
+                   let (syllable, vowel) = Self.nasalVowels[keys[j + 1]], part == syllable,
+                   romaji.step(keys, at: j + 1, final: true) == (vowel, 1) {
+                    alternate = vowel
+                }
+                if let alternate {
+                    let doubledGlide = alreadyNasal && glide
+                    let glidePenalty = doubledGlide && separatedGlides.contains(j) ? 0 : 2700
+                    let variantPenalty = glide ? glidePenalty : 2400
+                    var variant = kana + (alreadyNasal ? "" : "ん") + alternate
                     var variantEnd = end
                     var variantLookup = lookup
                     while variantEnd - i <= 64 {
-                        if alreadyNasal {
+                        let (suffix, count) = variantEnd < n ? romaji.step(keys, at: variantEnd, final: true) : ("", 0)
+                        if doubledGlide {
                             addUserWords(variant, endingAt: variantEnd)
                             addFallbackWords(variant, endingAt: variantEnd)
                         }
                         if !hasUserOverride, let lexicon = variantLookup {
                             let matches = words(variant, in: lexicon)
+                            let particles = "はがをにでのともへ。！？、"
+                            let boundary = variantEnd == n || particles.contains(suffix)
+                            let after = variantEnd + count
+                            let shortSuffix = !glide && !boundary
+                                && (after == n || particles.contains(romaji.step(keys, at: after, final: true).0))
+                            let penalty = shortSuffix ? variantPenalty + 5000 : variantPenalty
                             for word in matches.words {
-                                addAlternative(variantEnd, word, costAdjustment: variantPenalty)
+                                let cause = boundary && cue == .cause && variant == "げんいん" && word.text == "原因"
+                                    && keys[i..<variantEnd].starts(with: "gennin")
+                                addAlternative(variantEnd, word, costAdjustment: cause ? 500 : penalty)
                             }
                             if !matches.hasLonger { variantLookup = nil }
                         } else {
                             variantLookup = nil
                         }
-                        guard variantEnd < n, variantLookup != nil || (alreadyNasal &&
+                        guard variantEnd < n, variantLookup != nil || (doubledGlide &&
                             (userRemaining > 0 || dictionary?.hasConnections != true)) else { break }
-                        let (suffix, count) = romaji.step(keys, at: variantEnd, final: true)
                         guard !suffix.utf8.allSatisfy({ $0 < 128 }) else { break }
                         variant += suffix
                         variantEnd += count
@@ -1016,11 +1035,6 @@ public struct Engine: Converter {
                        let exam = matches.words.first(where: { $0.text == "検診" }) {
                         let checkup = Word(text: preference.text, cost: exam.cost, left: exam.left, right: exam.right)
                         addAlternative(end, checkup, costAdjustment: -preference.bonus)
-                    }
-                    if cue == .cause, kana == "げんにん", keys[i..<end].starts(with: "gennin"),
-                       end == n || "はがをにでのともへ。！？、".contains(romaji.step(keys, at: end, final: true).0),
-                       let cause = words("げんいん", in: lexicon).words.first(where: { $0.text == "原因" }) {
-                        addAlternative(end, cause, costAdjustment: 500)
                     }
                     let programmingNoun = cue == .programmingLanguage && (kana == "こうど" || kana == "かた")
                         && programmingNounBoundary(keys, after: end)

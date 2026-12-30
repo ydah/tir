@@ -66,6 +66,10 @@ import TirCore
         "おしね\t0\t0\t100\t晩稲",
         "ご\t0\t0\t100\tご", "かくに\t0\t0\t400\t角煮", "へんし\t0\t0\t400\t変死",
         "しえん\t0\t0\t100\t支援", "しえな\t0\t0\t500\tシエナ",
+        "れんあい\t0\t0\t3730\t恋愛", "うんえい\t0\t0\t3300\t運営",
+        "きんうん\t0\t0\t5087\t金運", "しんおん\t0\t0\t6249\t心音",
+        "たんに\t0\t0\t2786\t単に", "たんい\t0\t0\t3985\t単位",
+        "げんにん\t0\t0\t6668\t現任", "げんいん\t0\t0\t3390\t原因", "しゃ\t0\t0\t348\t者",
     ]
     try words.joined(separator: "\n").write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -81,6 +85,8 @@ import TirCore
         ("kinnyuugaku", "金融学"), ("kinnyuukikan", "金融機関"), ("kinnyuujigawa", "金熊寺川"),
         ("gokakuninonegaishimasu", "ご確認お願いします"), ("gohenshinonegaishimasu", "ご返信お願いします"),
         ("shienarigatou", "支援ありがとう"),
+        ("rennai", "恋愛"), ("unnei", "運営"), ("kinnun", "金運"), ("shinnon", "心音"),
+        ("gennin", "原因"), ("gen'nin", "現任"), ("genninsha", "現任者"), ("genninshano", "現任者の"),
     ] {
         let candidates = engine.candidates(keys)
         #expect(candidates.first?.text == text, Comment(rawValue: keys))
@@ -88,6 +94,12 @@ import TirCore
         #expect(candidates.allSatisfy { $0.segments.map(\.raw).joined() == keys })
     }
     #expect(engine.candidates("kinyuu").contains { $0.text == "金融" })
+    #expect(engine.reading("rennai") == "れんない")
+    #expect(engine.candidates("tanni", limit: 2).map(\.text) == ["単に", "単位"])
+    #expect(engine.candidates("tan'i").first?.text == "単位")
+    #expect(!engine.candidates("tan'ni").contains { $0.text == "単位" })
+    #expect(!engine.candidates("tani").contains { $0.text == "単位" })
+    #expect(engine.lattice("gennin", context: "事故の")[0].count { $0.text == "原因" } == 1)
     #expect(engine.candidates("shinnyou", limit: 2).map(\.text) == ["しんにょう", "信用"])
     #expect(engine.reading("kinnyuukikan") == "きんゆうきかん")
     #expect(engine.reading("kinnyuugaku") == "きんゆうがく")
@@ -156,11 +168,28 @@ import TirCore
     #expect(!customized.lattice("konnya")[0].contains { $0.text == "今夜" })
     #expect(customized.candidates("kinnyuu", limit: 2).map(\.text).sorted() == ["ローマ字登録", "金融テスト"])
 
-    try "きんにゅう\t金入\nにほんにゅうこく\t入国テスト\nごへんしなりがとうございます\t返信テスト\n".write(
-        to: user, atomically: true, encoding: .utf8)
+    try """
+    きんにゅう\t金入
+    にほんにゅうこく\t入国テスト
+    ごへんしなりがとうございます\t返信テスト
+    たんい\t計測単位
+    れんない\t連内
+    unnei\t運営テスト
+    """.write(to: user, atomically: true, encoding: .utf8)
     let literal = try Engine(dictionary: file, userDictionary: user)
     #expect(literal.candidates("nihonnyuukoku").first?.text == "入国テスト")
     #expect(literal.reading("kinnyuu") == "きんにゅう")
     #expect(literal.candidates("kinnyuu").first?.text == "金入")
     #expect(literal.candidates("gohenshinarigatougozaimasu").first?.text == "返信テスト")
+    #expect(literal.candidates("tanni").first?.text == "単に")
+    #expect(literal.candidates("tan'i").first?.text == "計測単位")
+    #expect(literal.candidates("rennai").first?.text == "連内")
+    #expect(literal.candidates("unnei").first?.text == "運営テスト")
+
+    try "re\tれ\nna\tに\na\tあ\ni\tい\n".write(
+        to: root.appending(path: "romanji-hiragana.tsv"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let remapped = try Engine(dictionary: file, userDictionary: nil)
+    #expect(remapped.reading("rennai") == "れんにい")
+    #expect(!remapped.candidates("rennai").contains { $0.text == "恋愛" })
 }
