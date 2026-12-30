@@ -70,6 +70,8 @@ import TirCore
         "きんうん\t0\t0\t5087\t金運", "しんおん\t0\t0\t6249\t心音",
         "たんに\t0\t0\t2786\t単に", "たんい\t0\t0\t3985\t単位",
         "げんにん\t0\t0\t6668\t現任", "げんいん\t0\t0\t3390\t原因", "しゃ\t0\t0\t348\t者",
+        "げんいんしゃ\t0\t0\t5500\t原因者", "けんしゅう\t0\t0\t100\t研修",
+        "から\t0\t0\t100\tから", "ひきつぐ\t0\t0\t100\t引き継ぐ",
     ]
     try words.joined(separator: "\n").write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -87,6 +89,8 @@ import TirCore
         ("shienarigatou", "支援ありがとう"),
         ("rennai", "恋愛"), ("unnei", "運営"), ("kinnun", "金運"), ("shinnon", "心音"),
         ("gennin", "原因"), ("gen'nin", "現任"), ("genninsha", "現任者"), ("genninshano", "現任者の"),
+        ("genninshakenshuu", "現任者研修"), ("genninshakarahikitsugu", "現任者から引き継ぐ"),
+        ("genninkenshuu", "現任研修"),
     ] {
         let candidates = engine.candidates(keys)
         #expect(candidates.first?.text == text, Comment(rawValue: keys))
@@ -174,7 +178,9 @@ import TirCore
     ごへんしなりがとうございます\t返信テスト
     たんい\t計測単位
     れんない\t連内
+    れんあい\t恋愛相談
     unnei\t運営テスト
+    うんえい\t運営登録
     """.write(to: user, atomically: true, encoding: .utf8)
     let literal = try Engine(dictionary: file, userDictionary: user)
     #expect(literal.candidates("nihonnyuukoku").first?.text == "入国テスト")
@@ -182,9 +188,25 @@ import TirCore
     #expect(literal.candidates("kinnyuu").first?.text == "金入")
     #expect(literal.candidates("gohenshinarigatougozaimasu").first?.text == "返信テスト")
     #expect(literal.candidates("tanni").first?.text == "単に")
+    #expect(literal.candidates("tanni").contains { $0.text == "計測単位" })
     #expect(literal.candidates("tan'i").first?.text == "計測単位")
     #expect(literal.candidates("rennai").first?.text == "連内")
+    #expect(literal.candidates("rennai").contains { $0.text == "恋愛相談" })
     #expect(literal.candidates("unnei").first?.text == "運営テスト")
+    #expect(literal.candidates("unnei").contains { $0.text == "運営登録" })
+    let userOnly = try Engine(dictionary: nil, userDictionary: user)
+    #expect(userOnly.candidates("tanni").contains { $0.text == "計測単位" })
+
+    try "re\t返信\nうん\t雲\nげん\t源\n".write(to: user, atomically: true, encoding: .utf8)
+    let prefixes = try Engine(dictionary: file, userDictionary: user)
+    for (keys, text) in [("rennai", "恋愛"), ("unnei", "運営"), ("gennin", "原因")] {
+        for live in [false, true] {
+            var session = Composition(engine: prefixes, live: live)
+            for key in keys { _ = session.handle(.text(String(key))) }
+            _ = session.handle(.space)
+            #expect(session.choices.contains(text), Comment(rawValue: keys))
+        }
+    }
 
     try "re\tれ\nna\tに\na\tあ\ni\tい\n".write(
         to: root.appending(path: "romanji-hiragana.tsv"), atomically: true, encoding: .utf8)
