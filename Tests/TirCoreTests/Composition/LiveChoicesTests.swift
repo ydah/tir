@@ -226,3 +226,34 @@ func liveChoicesKeepEnglishPunctuationUnlessAnExplicitChoiceWins(
         }
     }
 }
+
+@Test func liveConversionKeepsJapaneseWordsAcrossAnEnglishPrefix() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    ま\t0\t0\t500\t間
+    まち\t0\t0\t600\t街
+    まちじかん\t0\t0\t500\t待ち時間
+    ひじ\t0\t0\t100\t肘
+    ひ\t0\t0\t100\t日
+    か\t0\t0\t500\t化
+    じかん\t0\t0\t500\t時間
+    は\t0\t0\t100\tは
+    つかう\t0\t0\t500\t使う
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    for (input, expected) in [("machijikan", "待ち時間"), ("machatsukau", "macは使う")] {
+        var session = Composition(engine: engine, live: true)
+        for key in input { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.marked == expected)
+        var direct = session
+        #expect(direct.handle(.enter) == expected)
+        #expect(session.handle(.space) == "")
+        #expect(session.choices.first == expected)
+    }
+}
