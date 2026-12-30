@@ -469,19 +469,28 @@ public struct Engine: Converter {
     }
 
     private static func previousSentenceTopics(in context: String) -> Set<Substring> {
+        guard !context.isEmpty else { return [] }
+
+        let terminators = "。！？!?"
         func terminates(_ character: Character) -> Bool {
-            "。！？!?".contains(character)
+            terminators.contains(character)
         }
 
         func isKanji(_ character: Character) -> Bool {
             character == "々" || character.unicodeScalars.first?.properties.isIdeographic == true
         }
 
+        let utf16 = context.utf16
+        let expectsNoun = context.hasSuffix("の")
+        let continuationLimit = expectsNoun ? 16 : 8
+        // Each terminator has a single UTF-16 unit and no alternate canonical form.
+        guard utf16.reversed().prefix(continuationLimit + 1).contains(where: terminators.utf16.contains) else { return [] }
+
         var start = context.endIndex
         var length = 0
         while start != context.startIndex {
             let previous = context.index(before: start)
-            length += context[previous..<start].utf16.count
+            length += utf16.distance(from: previous, to: start)
             if length > 48 { break }
             start = previous
         }
@@ -490,8 +499,7 @@ public struct Engine: Converter {
         let line = window.lastIndex(where: \.isNewline).map { window[window.index(after: $0)...] } ?? window
         guard let end = line.lastIndex(where: terminates) else { return [] }
         let continuation = line[line.index(after: end)...]
-        let expectsNoun = continuation.hasSuffix("の")
-        guard continuation.utf16.count <= (expectsNoun ? 16 : 8) else { return [] }
+        guard continuation.utf16.count <= continuationLimit else { return [] }
         var sentence = line[..<end]
         while let last = sentence.last, terminates(last) { sentence = sentence.dropLast() }
         if let boundary = sentence.lastIndex(where: terminates) {
