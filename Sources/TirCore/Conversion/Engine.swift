@@ -1121,7 +1121,6 @@ public struct Engine: Converter {
                             let after = variantEnd + count
                             let next = !glide && !boundary && after < n ? romaji.step(keys, at: after, final: true) : ("", 0)
                             let shortSuffix = !glide && !boundary && (after == n || particles.contains(next.0))
-                            // A two-mora suffix followed by a particle carries little evidence of a compound.
                             let continuation = after + next.1
                             if !glide, !boundary, !literalCompound, variantEnd > end, suffix != "ん",
                                continuation < n, let lexicon = lookup,
@@ -1237,7 +1236,6 @@ public struct Engine: Converter {
                         } else if i == 0, prefersYesterday, kana == "きのう", word.text == "昨日" {
                             bonuses.append((row.count, 1100))
                         } else if prefersType, word.text == "型" {
-                            // A learned 方 can still win with the weaker committed clue.
                             bonuses.append((row.count, i == 0 ? 1650 : 3300))
                         } else if let preference, word.text == preference.text {
                             bonuses.append((row.count, preference.bonus))

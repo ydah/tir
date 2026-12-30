@@ -183,7 +183,6 @@ extension Engine {
                 guard suffix.utf8.count <= 24, let committed = pairCosts[.init(text: String(head + prefix))],
                       pairCosts[.init(text: String(tail + suffix))] != nil,
                       !writtenReadings.contains(head + suffix) else { continue }
-                // Discount the committed half of 交通きかん, leaving one learned choice ahead of a weak match.
                 guard let joint = Int(f[3]), let remaining = Int32(exactly: joint - committed + Replay.wholeChoiceBonus)
                 else { continue }
                 let alias = "\(head)\(suffix)\t\(f[1])\t\(f[2])\t\(max(0, remaining))\t\(f[4])"
