@@ -70,6 +70,10 @@ import TirCore
     しごと	0	0	300	仕事
     やすんだ	0	0	300	休んだ
     へんこう	0	0	300	変更
+    かくにん	0	0	300	確認
+    やくぶつ	0	0	300	薬物
+    げんこう	0	0	300	原稿
+    きほん	0	0	300	基本
     はな	0	0	300	花
     ちった	0	0	300	散った
     がっこう	0	0	300	学校
@@ -142,6 +146,10 @@ import TirCore
         ("かぜではながちった", "風で花が散った"),
         ("shiyoudeshigotowoyasunda", "私用で仕事を休んだ"),
         ("しようをへんこうする", "仕様を変更する"),
+        ("shiyouwokakuninsuru", "使用を確認する"),
+        ("きほんしようをかくにんする", "基本仕様を確認する"),
+        ("やくぶつのしようをかくにんする", "薬物の使用を確認する"),
+        ("げんこうのしようをかくにんする", "原稿の使用を確認する"),
         ("gakkounokoukawoutau", "学校の校歌を歌う"),
         ("こうかをいっしょにうたう", "校歌を一緒に歌う"),
         ("koukawoutau", "効果を謳う"),
@@ -169,6 +177,8 @@ import TirCore
         #expect(engine.candidates(input, limit: 1) == Array(choices.prefix(1)))
     }
 
+    #expect(engine.candidates("shiyouwokakunin", context: "設計").first?.text == "仕様を確認")
+    #expect(engine.candidates("shiyouwokakunin", context: "禁止薬物、").first?.text == "使用を確認")
     #expect(engine.candidates("fukimashita", context: "笛を").first?.text == "吹きました")
     #expect(engine.candidates("fukimashita", context: "机を").first?.text == "拭きました")
     #expect(engine.candidates("koukawoutau", context: "卒業式で").first?.text == "校歌を歌う")

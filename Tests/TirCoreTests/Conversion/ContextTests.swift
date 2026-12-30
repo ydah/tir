@@ -383,6 +383,18 @@ import TirCore
     つとめる	0	0	300	務める
     つとめる	0	0	1300	勤める
     さえぎる	0	0	500	遮る
+    かんじ	0	0	300	感じ
+    かんじ	0	0	800	漢字
+    へんかん	0	0	300	変換
+    けんさく	0	0	300	検索
+    の	0	0	100	の
+    せいど	0	0	300	制度
+    せいど	0	0	800	精度
+    かいせい	0	0	300	改正
+    かくにん	0	0	300	確認
+    はかる	0	0	300	図る
+    はかる	0	0	800	測る
+    はかい	0	0	300	破壊
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     try Engine.buildDictionary(from: root, to: file)
@@ -393,14 +405,31 @@ import TirCore
         ("しかいをさえぎる", "視界を遮る"),
         ("ginkounitsutomeru", "銀行に勤める"),
         ("しかい", "視界"),
+        ("kanjihenkannoseido", "漢字変換の精度"),
+        ("けんさくのせいど", "検索の精度"),
+        ("けんさくのせいどをかくにん", "検索の精度を確認"),
+        ("せいどをかくにん", "制度を確認"),
+        ("けんさくのせいどをはかる", "検索の精度を測る"),
+        ("seidowohakaru", "精度を測る"),
+        ("seidowohakai", "制度を破壊"),
+        ("かんじ", "感じ"),
+        ("せいど", "制度"),
     ] {
         let choices = engine.candidates(keys)
         #expect(choices.first?.text == expected)
         #expect(choices.first?.segments.map(\.raw).joined() == keys)
         #expect(engine.candidates(keys, limit: 1) == Array(choices.prefix(1)))
     }
+    #expect(engine.candidates("kanjinohenkan", context: "こんな").first?.text == "感じの変換")
+    #expect(engine.candidates("henkannoseido", context: "漢字").first?.text == "変換の精度")
+    #expect(engine.candidates("seido", context: "測定の").first?.text == "精度")
+    #expect(engine.candidates("hakaru", context: "精度を").first?.text == "測る")
+    #expect(engine.candidates("seidowokaisei", context: "作業環境測定の").first?.text == "制度を改正")
+    #expect(engine.candidates("noseido", context: "予測").first?.text == "の精度")
+    #expect(engine.candidates("seido", context: "奨学金返還の").first?.text == "制度")
     let user = root.appending(path: "user.tsv")
-    try "しかい\t歯科医\n".write(to: user, atomically: true, encoding: .utf8)
+    try "しかい\t歯科医\nかんじ\t幹事\nせいど\t制度\n".write(to: user, atomically: true, encoding: .utf8)
     let custom = try Engine(dictionary: file, userDictionary: user)
     #expect(custom.candidates("shikaiwotsutomeru").first?.text == "歯科医を務める")
+    #expect(custom.candidates("kanjihenkannoseido").first?.text == "幹事変換の制度")
 }
