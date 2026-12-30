@@ -257,3 +257,44 @@ func shortcutPrefixesKeepIdentifiersLiteral(live: Bool, raw: String) {
         #expect(engine.candidates(raw).first?.text == expected, Comment(rawValue: raw))
     }
 }
+
+@Test(arguments: [false, true], [false, true])
+func convertsJapaneseAfterUppercaseShortcuts(eager: Bool, idleSearch: Bool) {
+    let engine = Engine()
+    for (raw, reading, expected) in [
+        ("ZKwoyomu", "ZKをよむ", "ZKを読む"),
+        ("ZHdekaku", "ZHでかく", "ZHで書く"),
+        ("ZJをyomu", "ZJをよむ", "ZJを読む"),
+        ("ZLwoyomu.", "ZLをよむ。", "ZLを読む。"),
+        ("zkwoyomu", "↑をよむ", "↑を読む"),
+        ("Zhwoyomu", "Zhwoyomu", "Zhwoyomu"),
+        ("zHwoyomu", "zHwoyomu", "zHwoyomu"),
+        ("ZK_parser", "ZK_parser", "ZK_parser"),
+        ("ZKwo", "ZKwo", "ZKwo"),
+    ] {
+        #expect(engine.reading(raw) == reading)
+        let candidates = engine.candidates(raw, limit: 128)
+        #expect(candidates.first?.text == expected)
+        #expect(candidates.contains { $0.text == raw }, Comment(rawValue: raw))
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        var committed = ""
+        for key in raw {
+            committed += session.handle(.text(String(key))) ?? ""
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(committed + session.marked == expected)
+        #expect(committed + (session.handle(.enter) ?? "") == expected)
+    }
+}
+
+@Test func convertsJapaneseAfterRegisteredUppercaseShortcuts() throws {
+    let engine = try previewEngine("""
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    かく\t0\t0\t100\t書く
+    """, userWords: "zk\t登録略語\nzkwokaku\t登録文\n")
+    #expect(engine.candidates("ZK").first?.text == "登録略語")
+    #expect(engine.candidates("ZKwoyomu").first?.text == "登録略語を読む")
+    #expect(engine.candidates("ZKをyomu").first?.text == "登録略語を読む")
+    #expect(engine.candidates("ZKwokaku").first?.text == "登録文")
+}
