@@ -69,16 +69,30 @@ public struct Composition: Sendable {
     private mutating func stable(appending text: String = "") -> [Segment] {
         guard live else { return [] }
         let parts = segments
+        let smallKana = "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ"
+        func endsInKana(_ raw: String) -> Bool {
+            guard let scalar = raw.last?.unicodeScalars.first else { return false }
+            return (0x3041...0x3096).contains(scalar.value) || (0x30A1...0x30FA).contains(scalar.value)
+        }
         var editableWords = 2
         var boundary = parts.endIndex
+        var unfinishedPair = parts.endIndex
         for i in parts.indices.dropFirst(stableCount).reversed() {
             let part = parts[i]
+            if deferred?.changedBoundaries != true, i > stableCount, part.raw.utf8.count == 3,
+               smallKana.contains(part.raw), endsInKana(parts[i - 1].raw) {
+                if i + 1 == parts.endIndex { unfinishedPair = i - 1 }
+                continue
+            }
+            if i == unfinishedPair {
+                boundary = i
+                continue
+            }
             if part.text == "ー" || Engine.isParticle(part.text) { continue }
             if i + 1 == parts.endIndex, deferred?.changedBoundaries != true {
                 let unfinishedKana = part.text == "っ" || part.text == "ッ" ||
-                    (part.raw.utf8.count == 3 && part.raw.unicodeScalars.contains {
-                        (0x3041...0x3096).contains($0.value) || (0x30A1...0x30FA).contains($0.value)
-                    } && (text.first.map { "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ".contains($0) } ?? true))
+                    (part.raw.utf8.count == 3 && endsInKana(part.raw)
+                    && (text.first.map { smallKana.contains($0) } ?? true))
                 if unfinishedKana {
                     boundary = i
                     continue
