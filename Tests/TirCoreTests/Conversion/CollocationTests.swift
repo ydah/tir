@@ -228,3 +228,54 @@ import TirCore
     #expect(customized.candidates("hankyuuwototta").first?.text == "半球を取った")
     #expect(customized.candidates("sumahodetotta", context: "夕焼けを").first?.text == "スマホで取った")
 }
+
+@Test func liveDirectCollocationCanCompleteAcrossProvisionalWords() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    しゅう\t0\t0\t300\t週
+    しゅうか\t0\t0\t300\t集荷
+    しゅうかん\t0\t0\t300\t週間
+    しゅうかん\t0\t0\t500\t週刊
+    ざ\t0\t0\t300\t座
+    ざっ\t0\t0\t300\tザッ
+    ざっし\t0\t0\t300\t雑誌
+    ざっそう\t0\t0\t300\t雑草
+    じ\t0\t0\t300\t時
+    じし\t0\t0\t300\t自死
+    じしん\t0\t0\t300\t自身
+    じしん\t0\t0\t500\t地震
+    そく\t0\t0\t300\t速
+    ほ\t0\t0\t300\t穂
+    そくほう\t0\t0\t300\t速報
+    そくほが\t0\t0\t300\t速歩が
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+
+    let cases: [(String, String, Replay.Preferences)] = [
+        ("shuukanzasshi", "週刊雑誌", [:]),
+        ("shuukanzassou", "週間雑草", [:]),
+        ("jishinsokuhou", "地震速報", [:]),
+        ("jishinsokuhoga", "自身速歩が", [:]),
+        ("shuukanzasshi", "週間雑誌", ["shuukanzasshi": ["週間雑誌": 800]]),
+        ("shuukanzasshi", "週間雑誌", ["shuukan": ["週間": 200]]),
+    ]
+    for (input, expected, preferences) in cases {
+        if preferences.isEmpty { #expect(engine.candidates(input).first?.text == expected) }
+        for idle in [false, true] {
+            var session = Composition(engine: engine, live: true)
+            session.preferences = preferences
+            for key in input {
+                #expect(session.handle(.text(String(key))) == "")
+                if idle { session.offer(engine.candidates(session.raw), generation: session.generation) }
+            }
+            #expect(session.raw == input)
+            #expect(session.marked == expected, "\(input), idle: \(idle)")
+            #expect(session.handle(.enter) == expected, "\(input), idle: \(idle)")
+        }
+    }
+}
