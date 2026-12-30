@@ -119,9 +119,13 @@ func numericTimesKeepLatinSuffixesLiteral(live: Bool, idle: Bool) throws {
     #expect(session.handle(.enter) == "8:05goroniiku.md")
 }
 
-@Test func numericTimesStillAutoCommitLongSentences() {
+@Test func numericTimesStillAutoCommitLongSentences() throws {
+    let engine = try previewEngine("""
+    かいぎ	0	0	100	会議
+    いきます	0	0	100	行きます
+    """)
     let raw = "8:05goroni" + String(repeating: "kaiginiikimasu,", count: 5) + "owarimasu."
-    var session = Composition(engine: Engine(), live: true)
+    var session = Composition(engine: engine, live: true)
     var committed = ""
     for key in raw { committed += session.handle(.text(String(key))) ?? "" }
     #expect(committed.hasPrefix("8:05ごろに"))
