@@ -568,6 +568,17 @@ public struct Engine: Converter {
                 let end = dot + 1 + ext.count
                 if ext == "java", firstSlash == nil, japaneseReading(raw[..<dot]) != nil { return nil }
                 if end == punctuationStart { return 0..<literalEnd }
+                if ["in", "iso", "so"].contains(ext), firstSlash == nil, raw[end].isASCII,
+                   raw[..<dot].allSatisfy(\.isLetter), Self.englishWords[String(keys[..<dot])] == nil {
+                    let stem = raw[..<dot]
+                    if stem.dropFirst().allSatisfy(\.isLowercase), japaneseReading(keys[..<dot]) != nil { return nil }
+                    for start in stem.indices where stem[start].isUppercase {
+                        if Self.identifierWords[stem[start], default: []].contains(where: { name in
+                            Self.productIdentifiers[name] != nil && stem[start...].starts(with: name)
+                                && Self.hasProductSuffix(stem[(start + name.count)...])
+                        }) { return nil }
+                    }
+                }
                 let splitsMora: Bool
                 if ext.count == 1, firstSlash == nil {
                     let (mora, length) = romaji.step(keys, at: dot + 1, final: true)
