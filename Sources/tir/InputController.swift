@@ -93,9 +93,12 @@ final class InputController: IMKInputController, @unchecked Sendable {
             case .input(let key): return input(key, client, isProtected: isProtected)
             case .undo:
                 guard canReplace(client), let last, !last.raw.isEmpty else { return false }
-                return reopen(client, original: last.text, end: last.end, raw: last.raw)
+                return reopen(client, original: last.text, end: last.end) {
+                    state.restore(last.raw)
+                    return true
+                }
             case .translate:
-                guard allowed, state.editCaret == nil else { return false }
+                guard allowed, state.editCaret == nil, !state.isProofreading else { return false }
                 let text = state.finalizedText
                 guard !text.isEmpty else { return false }
                 run(.translate(text))
@@ -116,6 +119,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
 
     private func input(_ key: Key, _ client: IMKTextInput, isProtected: Bool) -> Bool {
         let raw = state.raw
+        let proofreading = state.isProofreading
         privateDraft = isProtected
         defer { if privateDraft, state.raw.isEmpty { privateDraft = false } }
         if raw.isEmpty, !state.isDirect, !privateDraft, case .text = key {
@@ -124,9 +128,10 @@ final class InputController: IMKInputController, @unchecked Sendable {
             state.preferences = Self.preferences
             state.context = preceding(client, count: 48)?.0 ?? String((last?.text ?? "").suffix(48))
         }
-        if key == .escape, let original = replacing {
+        if let original = replacing, key == .escape || (key == .backspace && proofreading) {
             state.cancelRestore()
             replacing = nil
+            notes.removeAll()
             client.insertText(original, replacementRange: noRange)
             panel.hide()
             return true
@@ -140,7 +145,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
             if allowed {
                 personalization = .active
                 let end = state.raw.isEmpty || surroundingText.isRestricted ? client.selectedRange().location : NSNotFound
-                last = state.raw.isEmpty ? (raw, committed, end) : nil
+                last = state.raw.isEmpty && !proofreading ? (raw, committed, end) : nil
                 surroundingText.recordInsertion(committed, endingAt: end)
                 state.context = String(committed.suffix(48))
             }
@@ -191,13 +196,12 @@ final class InputController: IMKInputController, @unchecked Sendable {
             Self.settings.reconversionApps?.contains(client.bundleIdentifier() ?? "") == true
     }
 
-    private func reopen(_ client: IMKTextInput, original: String, end: Int, raw: String, undo: Bool = true) -> Bool {
+    private func reopen(_ client: IMKTextInput, original: String, end: Int, prepare: () -> Bool) -> Bool {
         let length = original.utf16.count
         guard canReplace(client), end >= length, let (actual, _) = preceding(client, count: length, endingAt: end),
-              actual == original else { return false }
+              actual == original, prepare() else { return false }
         replacing = original
         last = nil
-        state.restore(raw, undo: undo)
         render(client, replacing: NSRange(location: end - length, length: length))
         return true
     }
@@ -209,7 +213,14 @@ final class InputController: IMKInputController, @unchecked Sendable {
             self?.allowed == true && self?.state.generation == generation
         }) { [weak self] response in
             guard let self, let client = self.client() else { return }
-            if let (text, end) = original, !self.reopen(client, original: text, end: end, raw: text, undo: false) { return }
+            if let (text, end) = original {
+                _ = self.reopen(client, original: text, end: end) {
+                    guard self.state.proofread(text, suggestions: response.suggestions) else { return false }
+                    self.notes = response.translations
+                    return true
+                }
+                return
+            }
             if !response.suggestions.isEmpty {
                 self.notes = response.translations
                 self.state.suggest(response.suggestions, generation: self.state.generation)

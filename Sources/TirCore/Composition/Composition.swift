@@ -12,7 +12,7 @@ public struct Composition: Sendable {
     private static let autoCommitLength = 64
 
     private enum Phase: Equatable {
-        case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, editing(Int), converted
+        case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, proofreading, editing(Int), converted
     }
     private enum Preview { case whole, suffix, disputedPrefix }
 
@@ -65,6 +65,7 @@ public struct Composition: Sendable {
     }
 
     public var isDirect: Bool { phase == .direct }
+    package var isProofreading: Bool { phase == .proofreading }
 
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
     private mutating func stable(appending text: String = "") -> [Segment] {
@@ -228,7 +229,7 @@ public struct Composition: Sendable {
     package var lazyChoices: LazyMapSequence<[Candidate], String> {
         switch phase {
         case .direct, .typing, .editingKeys: [].lazy.map(\.text)
-        case .choosing, .suggesting, .converted: paths.lazy.map(\.text)
+        case .choosing, .suggesting, .proofreading, .converted: paths.lazy.map(\.text)
         case .editing(let i): paths.lazy.map { $0.segments[i].text }
         }
     }
@@ -236,7 +237,7 @@ public struct Composition: Sendable {
     public var highlight: NSRange? {
         switch phase {
         case .direct, .typing, .editingKeys: return nil
-        case .choosing, .suggesting, .converted: return NSRange(location: 0, length: marked.utf16.count)
+        case .choosing, .suggesting, .proofreading, .converted: return NSRange(location: 0, length: marked.utf16.count)
         case .editing(let i):
             let start = segments.prefix(i).reduce(0) { $0 + $1.text.utf16.count }
             return NSRange(location: start, length: segments[i].text.utf16.count)
@@ -328,6 +329,16 @@ public struct Composition: Sendable {
         raw = input
         paths = ranked(input)
         if undo { choose() } else { phase = .suggesting }
+    }
+
+    package mutating func proofread(_ original: String, suggestions: [String]) -> Bool {
+        guard !original.isEmpty, suggestions.contains(where: { !$0.isEmpty && $0 != original }) else { return false }
+        reset()
+        beforeCorrection = nil
+        raw = original
+        suggest(suggestions, generation: generation)
+        phase = .proofreading
+        return true
     }
 
     public mutating func cancelRestore() {
@@ -524,7 +535,7 @@ public struct Composition: Sendable {
     }
 
     public mutating func suggest(_ texts: [String], generation: Int) {
-        guard generation == self.generation, !raw.isEmpty, editCaret == nil else { return }
+        guard generation == self.generation, !raw.isEmpty, editCaret == nil, !isProofreading else { return }
         let alternatives = texts.filter { !$0.isEmpty }
         guard !alternatives.isEmpty else { return }
         switch phase {
@@ -643,6 +654,17 @@ public struct Composition: Sendable {
         if key == .pageUp || key == .pageDown, phase == .typing || phase == .direct { return nil }
         generation &+= 1
         defer { deferred = nil }
+        if isProofreading {
+            switch key {
+            case .escape, .backspace:
+                let original = raw
+                reset()
+                return original
+            case .left, .right, .shrink, .expand, .function:
+                return ""
+            default: break
+            }
+        }
         if case .editingKeys(let offset) = phase {
             switch key {
             case .enter, .direct, .japanese, .space, .up, .down, .escape:

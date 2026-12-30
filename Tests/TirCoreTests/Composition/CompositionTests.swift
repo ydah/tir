@@ -206,8 +206,8 @@ func proofreadingUsesLiteralText(live: Bool, cancel: Key) {
     var session = Composition(engine: Engine(), live: live)
     let original = "I saw teh report. "
     let corrected = "I saw the report. "
-    session.restore(original, undo: false)
-    session.suggest([corrected, original], generation: session.generation)
+    let opened = session.proofread(original, suggestions: [corrected, original])
+    #expect(opened)
     let generation = session.generation
 
     session.offer([Candidate(segments: [Segment(raw: original, text: "い")], cost: 0)],
@@ -232,8 +232,8 @@ func proofreadingUsesLiteralText(live: Bool, cancel: Key) {
 
 @Test func proofreadingPassesTabThrough() {
     var session = Composition(engine: Engine())
-    session.restore("gith", undo: false)
-    session.suggest(["git", "gith"], generation: session.generation)
+    let opened = session.proofread("gith", suggestions: ["git", "gith"])
+    #expect(opened)
     #expect(session.handle(.tab) == nil)
     #expect(session.marked == "git")
     #expect(session.handle(.escape) == "gith")
