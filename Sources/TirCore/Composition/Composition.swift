@@ -1051,12 +1051,10 @@ public struct Composition: Sendable {
                     guard parts[i - 1].text == "に", !word.text.hasPrefix("分"),
                           word.text.unicodeScalars.contains(where: \.properties.isIdeographic) else { return false }
                     let wordReading = engine.reading(word.raw)
-                    if followsParticle, let particle {
-                        let next = parts.dropFirst(i + 1).first
-                        guard wordReading.count > 2 + particle.count,
-                              next.map({ $0.text == engine.reading($0.raw) }) ?? true else { return false }
-                    }
-                    return wordReading.hasPrefix("ふん") && wordReading.count > 2
+                    let particleLength = followsParticle ? (particle?.count ?? 0) : 0
+                    let next = parts.dropFirst(i + 1).first
+                    return wordReading.hasPrefix("ふん") && wordReading.count > 2 + particleLength
+                        && (next.map { $0.text == engine.reading($0.raw) } ?? true)
                         && engine.reading(parts[i...].map(\.raw).joined()) == kana[marker.range.lowerBound...]
                 }), !followsParticle || !paths.prefix(Self.pageSize).dropFirst().contains(where: {
                     suffixText(in: $0.segments) != nil
