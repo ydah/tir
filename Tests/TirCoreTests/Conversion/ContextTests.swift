@@ -8,7 +8,7 @@ import TirCore
     defer { try? FileManager.default.removeItem(at: root) }
     let file = root.appending(path: "dict.bin")
     try """
-    きかん	0	0	300	期間
+    きかん	0	0	600	期間
     きかん	1	1	100	機関
     こうつう	0	0	2000	交通
     でんし	0	0	2000	電子
@@ -86,10 +86,14 @@ import TirCore
     let mixed = try Engine(dictionary: file, userDictionary: user)
     #expect(mixed.candidates("交通きかん").first?.text == "通学")
     #expect(mixed.candidates("研究きかん").first?.text == "研究科")
+    try "交通\t乗車".write(to: user, atomically: true, encoding: .utf8)
+    let prefix = try Engine(dictionary: file, userDictionary: user)
+    #expect(prefix.candidates("交通きかん").first?.text == "乗車期間")
     for entry in ["きかん\t帰還", "kikan\t帰還", "きかんを\t独自語"] {
         try entry.write(to: user, atomically: true, encoding: .utf8)
         let customized = try Engine(dictionary: file, userDictionary: user)
         #expect(customized.candidates("kikanwo", context: "交通") == customized.candidates("kikanwo"))
+        if entry.hasSuffix("帰還") { #expect(customized.candidates("交通kikan").first?.text == "交通帰還") }
     }
 }
 
