@@ -1252,8 +1252,6 @@ public struct Engine: Converter {
                     var variant = kana + (alreadyNasal ? "" : "ん") + alternate
                     var variantEnd = end
                     var variantLookup = lookup
-                    var literal = glide ? "" : kana + part
-                    var literalCompound = false
                     var variantUserRemaining = glide ? 0 : userRemaining - alternate.unicodeScalars.count
                     while variantEnd - i <= 64 {
                         let (suffix, count) = variantEnd < n ? romaji.step(keys, at: variantEnd, final: true) : ("", 0)
@@ -1268,23 +1266,7 @@ public struct Engine: Converter {
                             let after = variantEnd + count
                             let next = !glide && !boundary && after < n ? romaji.step(keys, at: after, final: true) : ("", 0)
                             let shortSuffix = !glide && !boundary && (after == n || particles.contains(next.0))
-                            let continuation = after + next.1
-                            if !glide, !boundary, !literalCompound, variantEnd > end, suffix != "ん",
-                               continuation < n, let lexicon = lookup,
-                               words(literal, in: lexicon).words.contains(where: {
-                                   $0.text.count > 1 && $0.text.unicodeScalars.allSatisfy { $0.properties.isIdeographic }
-                               }) {
-                                let (part, length) = romaji.step(keys, at: continuation, final: true)
-                                let following = continuation + length
-                                if !particles.contains(part) && (following == n
-                                    || !Self.isParticle(part + romaji.step(keys, at: following, final: true).0)) {
-                                    literalCompound = self.hasNasalContinuation(at: variantEnd, in: keys, minimumSteps: 1) {
-                                        words($0, in: lexicon)
-                                    }
-                                }
-                            }
-                            let compoundPenalty = !boundary && literalCompound ? 1200 : 0
-                            let penalty = variantPenalty + (shortSuffix ? 5000 : compoundPenalty)
+                            let penalty = variantPenalty + (shortSuffix ? 5000 : 0)
                             if !glide, variantUserRemaining >= 0, let registrations = user[variant] {
                                 let entry = matches?.words.min(by: { $0.cost < $1.cost }) ?? Word(text: variant, cost: 4500)
                                 for text in registrations {
@@ -1306,10 +1288,7 @@ public struct Engine: Converter {
                             (userRemaining > 0 || dictionary?.hasConnections != true)) else { break }
                         guard !suffix.utf8.allSatisfy({ $0 < 128 }) else { break }
                         variant += suffix
-                        if !glide {
-                            literal += suffix
-                            variantUserRemaining -= suffix.unicodeScalars.count
-                        }
+                        if !glide { variantUserRemaining -= suffix.unicodeScalars.count }
                         variantEnd += count
                     }
                 }
