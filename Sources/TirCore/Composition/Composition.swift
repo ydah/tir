@@ -398,9 +398,9 @@ public struct Composition: Sendable {
         return candidates.map { Candidate(segments: prefix + $0.segments, cost: $0.cost) }
     }
 
-    private mutating func refreshPreview(_ input: String, prefix: [Segment] = []) {
+    private mutating func refreshPreview(_ input: String, prefix: [Segment] = [], context: String? = nil) {
         let defersCandidates = !eagerPreviewCandidates && preferences.isEmpty && corrections.isEmpty
-        let preceding = prefix.reduce(into: context) { $0 += $1.text }
+        let preceding = prefix.reduce(into: context ?? self.context) { $0 += $1.text }
         previewSearch = nil
         let graph = defersCandidates && input.count <= Self.autoCommitLength
             ? engine.candidateGraph(input, context: preceding, lookups: &lookups) : nil
@@ -593,8 +593,9 @@ public struct Composition: Sendable {
             preview = .whole
             raw = suffix
             lookups = Mozc.Lookups()
-            refreshPreview(suffix)
-            return fixed.map(\.text).joined()
+            let committed = fixed.map(\.text).joined()
+            refreshPreview(suffix, context: String((context + committed).suffix(48)))
+            return committed
         }
         stableCount = fixed.count
         if preview == .whole { preview = .suffix }
