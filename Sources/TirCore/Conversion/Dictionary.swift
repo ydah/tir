@@ -10,28 +10,16 @@ struct Word: Sendable {
 // TIR1, row count, matrix width, romaji byte count, romaji TSV, Int32 matrix,
 // UInt32 row offsets, then UTF-8 rows sorted by reading. All integers are little endian.
 struct Mozc: Sendable {
-    struct Lookups: Sendable {
-        fileprivate struct Reading: Hashable, Sendable {
-            let text: String
+    struct Reading: Hashable, Sendable {
+        let text: String
 
-            static func == (lhs: Reading, rhs: Reading) -> Bool {
-                lhs.text.utf8.elementsEqual(rhs.text.utf8)
-            }
-
-            func hash(into hasher: inout Hasher) {
-                var text = text
-                text.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
-            }
+        static func == (lhs: Reading, rhs: Reading) -> Bool {
+            lhs.text.utf8.elementsEqual(rhs.text.utf8)
         }
 
-        private var values: [Reading: (words: [Word], hasLonger: Bool)] = [:]
-
-        mutating func words(_ reading: String, in dictionary: Mozc) -> (words: [Word], hasLonger: Bool) {
-            let key = Reading(text: reading)
-            if let matches = values[key] { return matches }
-            let matches = dictionary.words(reading)
-            if values.count < 512 { values[key] = matches }
-            return matches
+        func hash(into hasher: inout Hasher) {
+            var text = text
+            text.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
         }
     }
 
@@ -147,7 +135,7 @@ extension Engine {
             }
         }
         var rows = [Substring]()
-        var pairCosts = [Mozc.Lookups.Reading: Int]()
+        var pairCosts = [Mozc.Reading: Int]()
         var compounds = [Substring]()
         var writtenReadings = Set<Substring>()
         let userBoundary = costs.withUnsafeBytes { 2 * ConnectionCosts(matrix: $0, width: width).connection(0, 0) }
@@ -167,7 +155,7 @@ extension Engine {
                 let word = Word(text: String(f[4]), cost: Int(cost), left: Int(left), right: Int(right))
                 let total = costs.withUnsafeBytes { ConnectionCosts(matrix: $0, width: width).standalone(word) }
                 if count == 2 {
-                    let key = Mozc.Lookups.Reading(text: word.text + f[0])
+                    let key = Mozc.Reading(text: word.text + f[0])
                     pairCosts[key] = min(total, pairCosts[key, default: .max])
                 } else if total - word.cost >= userBoundary {
                     compounds.append(row)

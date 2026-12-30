@@ -1,4 +1,4 @@
-struct Usage {
+struct Usage: Sendable {
     let text: String
     let left: [Character: [String]]
     let right: [Character: [String]]

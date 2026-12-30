@@ -1,5 +1,29 @@
 import Foundation
 
+extension Mozc {
+    struct Lookups: Sendable {
+        struct Entry: Sendable {
+            let matches: (words: [Word], hasLonger: Bool)
+            let usage: [Usage]?
+        }
+
+        private var values: [Reading: Entry] = [:]
+
+        mutating func entry(_ reading: String, in dictionary: Mozc) -> Entry {
+            let key = Reading(text: reading)
+            if let entry = values[key] { return entry }
+            let matches = dictionary.words(reading)
+            let entry = Entry(matches: matches, usage: matches.words.isEmpty ? nil : Usage.byReading[reading])
+            if values.count < 512 { values[key] = entry }
+            return entry
+        }
+
+        mutating func words(_ reading: String, in dictionary: Mozc) -> (words: [Word], hasLonger: Bool) {
+            entry(reading, in: dictionary).matches
+        }
+    }
+}
+
 public struct Engine: Converter {
     static let conversionLimit = 256
     public var englishBias = 0
@@ -743,12 +767,12 @@ public struct Engine: Converter {
     }
 
     private func preferredUsage(_ kana: String, in keys: [Character], from start: Int, to end: Int,
-                                context: String, writingMedium: Bool) -> (text: String, bonus: Int)? {
+                                context: String, writingMedium: Bool, cached: Mozc.Lookups.Entry?) -> (text: String, bonus: Int)? {
         if start == 0, end < keys.count, let number = Usage.hourNumbers[kana],
            consumeKana("じかん", in: keys, at: end) != nil {
             return (number, 5000)
         }
-        guard let choices = Usage.byReading[kana] else { return nil }
+        guard let choices = cached.map(\.usage) ?? Usage.byReading[kana] else { return nil }
         if kana == "かい" {
             guard end < keys.count, "たて".contains(romaji.step(keys, at: end, final: true).0) else { return nil }
         }
@@ -1221,7 +1245,8 @@ public struct Engine: Converter {
                     if userRemaining >= 0 { addUserWords(kana, endingAt: end) }
                 }
                 if let lexicon = lookup {
-                    var matches = words(kana, in: lexicon)
+                    let cached = lookups?.entry(kana, in: lexicon)
+                    var matches = cached?.matches ?? lexicon.words(kana)
                     if hasUserEntries, !matches.words.isEmpty, end > i + 2, !keys[i].isASCII,
                        kana.prefix(2).unicodeScalars.allSatisfy(\.properties.isIdeographic),
                        kana.dropFirst(2).unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
@@ -1240,7 +1265,7 @@ public struct Engine: Converter {
                     var preference = matches.words.isEmpty ? nil : cue?.preferredVerb(kana)
                         ?? everydayPreference(for: kana, after: end, in: keys, cue: cue)
                         ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext,
-                                          writingMedium: i == 0 && writingMedium)
+                                          writingMedium: i == 0 && writingMedium, cached: cached)
                     if i == 0, !context.isEmpty, preference == nil, !hasUserOverride, identifier == nil, englishPrefixEnd == nil {
                         preference = compoundPreference(kana, words: matches.words, after: end, in: keys,
                                                         context: context, dictionary: lexicon, lookups: &lookups)

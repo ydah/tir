@@ -45,6 +45,10 @@ import TirCore
     きる	0	0	300	切る
     み	0	0	300	見
     じ	0	0	300	時
+    じ	0	0	500	字
+    し\u{3099}	0	0	300	時
+    し\u{3099}	0	0	500	字
+    けす	0	0	300	消す
     みじか	0	0	300	身近
     みじかく	0	0	300	短く
     きった	0	0	300	切った
@@ -95,6 +99,19 @@ import TirCore
             #expect(session.marked == expected)
             #expect(session.handle(.enter) == expected)
         }
+    }
+
+    for reading in ["じ", "し\u{3099}"] {
+        let input = reading + "をけす"
+        var session = Composition(engine: engine)
+        session.handle(.text(input))
+        #expect(session.candidates.first?.text == "時を消す")
+
+        session.context = "黒板の"
+        session.handle(.backspace)
+        session.handle(.text("す"))
+        #expect(session.candidates.first?.text == "字を消す")
+        #expect(session.candidates == engine.candidates(input, context: session.context))
     }
 
     let user = root.appending(path: "user.tsv")
