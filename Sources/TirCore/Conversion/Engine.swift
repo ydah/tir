@@ -161,7 +161,28 @@ public struct Engine: Converter {
         guard let dictionary, raw.utf8.allSatisfy({
             $0 >= 128 || (97...122).contains($0) || $0 == UInt8(ascii: "'") || $0 == UInt8(ascii: "-")
         }) else { return [] }
-        return dictionary.readingCorrections(reading)
+        let exact = dictionary.readingCorrections(reading)
+        guard exact.isEmpty, raw.utf8.count <= Self.conversionLimit, raw.contains("nn"),
+              raw.utf8.allSatisfy({ (97...122).contains($0) }) else { return exact }
+        var keys = Array(raw)
+        var i = 0
+        // shortcut: try one nasal separator at a time, expand only if compound corrections need multiple.
+        while i + 2 < keys.count {
+            let (kana, count) = romaji.step(keys, at: i, final: true)
+            i += count
+            guard kana == "ん", count == 1, keys[i - 1] == "n", keys[i] == "n" else { continue }
+            let next = keys[i + 1]
+            guard "aiueo".contains(next)
+                    || (next == "y" && i + 2 < keys.count && "aiueo".contains(keys[i + 2])) else { continue }
+            keys[i] = "'"
+            defer { keys[i] = "n" }
+            guard romaji.step(keys, at: i - 1, final: true) == ("ん", 2) else { continue }
+            let alternate = self.reading(keys, keys: keys)
+            if alternate == reading { continue }
+            let spellings = dictionary.readingCorrections(alternate)
+            if !spellings.isEmpty { return spellings }
+        }
+        return []
     }
 
     func isReadingFallback(_ candidate: Candidate) -> Bool {
