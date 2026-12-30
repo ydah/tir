@@ -70,7 +70,12 @@ import TirCore
         "きんうん\t0\t0\t5087\t金運", "しんおん\t0\t0\t6249\t心音",
         "たんに\t0\t0\t2786\t単に", "たんい\t0\t0\t3985\t単位",
         "げんにん\t0\t0\t6668\t現任", "げんいん\t0\t0\t3390\t原因", "しゃ\t0\t0\t348\t者",
-        "げんいんしゃ\t0\t0\t5500\t原因者", "けんしゅう\t0\t0\t100\t研修",
+        "げんいんしゃ\t0\t0\t5500\t原因者", "けんしゅう\t0\t0\t100\t研修", "こうしゅう\t0\t0\t300\t講習",
+        "しゃだん\t0\t0\t300\t遮断",
+        "かい\t0\t0\t500\t会", "かいめい\t0\t0\t300\t解明",
+        "ぶん\t0\t0\t500\t分", "ぶんせき\t0\t0\t300\t分析",
+        "けん\t0\t0\t500\t件", "けんしょう\t0\t0\t300\t検証",
+        "ため\t0\t0\t100\tため", "に\t0\t0\t100\tに",
         "から\t0\t0\t100\tから", "ひきつぐ\t0\t0\t100\t引き継ぐ",
     ]
     try words.joined(separator: "\n").write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
@@ -90,7 +95,7 @@ import TirCore
         ("rennai", "恋愛"), ("unnei", "運営"), ("kinnun", "金運"), ("shinnon", "心音"),
         ("gennin", "原因"), ("gen'nin", "現任"), ("genninsha", "現任者"), ("genninshano", "現任者の"),
         ("genninshakenshuu", "現任者研修"), ("genninshakarahikitsugu", "現任者から引き継ぐ"),
-        ("genninkenshuu", "現任研修"),
+        ("genninkenshuu", "現任研修"), ("genninkoushuu", "現任講習"),
     ] {
         let candidates = engine.candidates(keys)
         #expect(candidates.first?.text == text, Comment(rawValue: keys))
@@ -111,6 +116,32 @@ import TirCore
     #expect(engine.reading("nihonnyuukoku") == "にほんにゅうこく")
     #expect(engine.reading("hyoujunnyuuryoku") == "ひょうじゅんにゅうりょく")
     #expect(engine.reading("kinnyuujigawani") == "きんにゅうじがわに")
+
+    for (keys, context, expected) in [
+        ("genninkaimei", "", "原因解明"), ("genninbunseki", "", "原因分析"),
+        ("genninkenshou", "", "原因検証"), ("genninkaimeinotameni", "事故の", "原因解明のために"),
+        ("genninkenshuu", "", "現任研修"), ("genninshadan", "", "原因遮断"),
+    ] {
+        let label = Comment(rawValue: keys)
+        #expect(engine.candidates(keys, context: context, limit: 1).first?.text == expected, label)
+        for live in [false, true] {
+            for idle in [false, true] {
+                var composition = Composition(engine: engine, live: live)
+                composition.context = context
+                for key in keys {
+                    #expect(composition.handle(.text(String(key))) == "", label)
+                    if idle {
+                        let candidates = engine.candidates(composition.raw, context: context, limit: Composition.searchLimit)
+                        composition.offer(candidates, generation: composition.generation)
+                    }
+                }
+                if live { #expect(composition.marked == expected, label) }
+                #expect(composition.handle(.space) == "", label)
+                #expect(composition.handle(.enter) == expected, label)
+            }
+        }
+    }
+    #expect(engine.candidates("gen'ninkaimei").first?.text == "現任解明")
 
     let greeting = engine.candidates("yoroshikuonegaishimasu").map(\.text)
     #expect(greeting.first == "よろしくお願いします")
