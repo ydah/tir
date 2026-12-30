@@ -119,6 +119,47 @@ func keepsFunctionCallsLiteral(eager: Bool, idleSearch: Bool) throws {
     }
 }
 
+@Test(arguments: [false, true], [false, true])
+func keepsIndexedAndDottedArgumentsLiteral(eager: Bool, idleSearch: Bool) throws {
+    let dictionaryEngine = try previewEngine("""
+    かいぎ\t0\t0\t100\t会議
+    きょう\t0\t0\t100\t今日
+    なおす\t0\t0\t100\t直す
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    """)
+    for engine in [Engine(), dictionaryEngine] {
+        for call in [#"kaigi(x["key"])"#, "kaigi(x.y.z)", "naosu(key[0])", #"kaigi(x[map["]"]])"#] {
+            let raw = call + "woyomu"
+            let expected = call + "を読む"
+            #expect(engine.candidates(call).first?.text == call, Comment(rawValue: call))
+            #expect(engine.reading(raw) == call + "をよむ", Comment(rawValue: raw))
+            let best = engine.candidates(raw).first
+            #expect(best?.text == expected, Comment(rawValue: raw))
+            #expect(best?.segments.first?.raw == call, Comment(rawValue: raw))
+            for live in [false, true] {
+                var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: eager)
+                var committed = ""
+                for key in raw {
+                    committed += session.handle(.text(String(key))) ?? ""
+                    if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+                }
+                if live {
+                    #expect(committed + session.marked == expected, Comment(rawValue: raw))
+                    var entered = session
+                    #expect(committed + (entered.handle(.enter) ?? "") == expected, Comment(rawValue: raw))
+                }
+                committed += session.handle(.space) ?? ""
+                #expect(committed + (session.handle(.enter) ?? "") == expected, Comment(rawValue: raw))
+            }
+        }
+        #expect(engine.candidates("kaigi(kyou)").first?.text == "会議(今日)")
+        #expect(engine.reading(#"kaigi("x.y[0]")"#) == #"かいぎ("x。y「0」")"#)
+        #expect(engine.reading("kaigi(1.0)") == "かいぎ(1.0)")
+        #expect(engine.reading("kaigi([kyou])") == "かいぎ(「きょう」)")
+    }
+}
+
 @Test(arguments: [false, true])
 func convertsFollowingParticlesAfterQuotedAndChainedCalls(idleSearch: Bool) throws {
     let engine = try previewEngine("""
