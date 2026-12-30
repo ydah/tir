@@ -187,7 +187,7 @@ func cancellingSuggestionsDuringTypingKeepsTyping(live: Bool) {
     #expect(session.handle(.enter) == "橋")
 }
 
-@Test func cancellingProofreadingKeepsItsExistingBehavior() {
+@Test func cancellingSuggestionsAfterRestoreWithoutUndoReturnsToTyping() {
     var session = Composition(engine: Engine())
     session.restore("hello", undo: false)
     session.suggest(["Hello"], generation: session.generation)
@@ -199,6 +199,44 @@ func cancellingSuggestionsDuringTypingKeepsTyping(live: Bool) {
     session.cancelRestore()
     #expect(session.raw.isEmpty)
     #expect(session.choices.isEmpty)
+}
+
+@Test(arguments: [false, true], [Key.escape, .backspace])
+func proofreadingUsesLiteralText(live: Bool, cancel: Key) {
+    var session = Composition(engine: Engine(), live: live)
+    let original = "I saw teh report. "
+    let corrected = "I saw the report. "
+    session.restore(original, undo: false)
+    session.suggest([corrected, original], generation: session.generation)
+    let generation = session.generation
+
+    session.offer([Candidate(segments: [Segment(raw: original, text: "い")], cost: 0)],
+                  generation: generation)
+    #expect(session.marked == corrected)
+    #expect(session.choices == [corrected, original])
+
+    session.handle(.left)
+    session.handle(.function(7))
+    #expect(session.choices == [corrected, original])
+
+    var originalChoice = session
+    #expect(originalChoice.handle(.text("2")) == original)
+    var correctedChoice = session
+    #expect(correctedChoice.handle(.enter) == corrected)
+
+    #expect(session.handle(cancel) == original)
+    session.suggest([corrected], generation: generation)
+    #expect(session.raw.isEmpty)
+    #expect(session.choices.isEmpty)
+}
+
+@Test func proofreadingPassesTabThrough() {
+    var session = Composition(engine: Engine())
+    session.restore("gith", undo: false)
+    session.suggest(["git", "gith"], generation: session.generation)
+    #expect(session.handle(.tab) == nil)
+    #expect(session.marked == "git")
+    #expect(session.handle(.escape) == "gith")
 }
 
 @Test func delayedResultsWaitForSpaceAndPreferencesAffectTheirOrder() {
