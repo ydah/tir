@@ -246,6 +246,32 @@ func offersAmbiguousFileBeforeFinalPeriod(eager: Bool, idleSearch: Bool) throws 
     #expect(session.choices == [file, sentence])
 }
 
+@Test(arguments: [false, true], ["", "."])
+func offersAmbiguousFileWhenExtensionIsAJapaneseWord(live: Bool, ending: String) throws {
+    let engine = try previewEngine("""
+    さくら\t0\t0\t100\t桜
+    いそ\t0\t0\t100\t磯
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    """)
+    let raw = "sakura.isowoyomu" + ending
+    let punctuation = ending.isEmpty ? "" : "。"
+    let sentence = "桜。磯を読む" + punctuation
+    let file = "sakura.isoを読む" + punctuation
+    var session = Composition(engine: engine, live: live)
+    for key in raw { session.handle(.text(String(key))) }
+    if live {
+        #expect(session.marked == sentence)
+        var entered = session
+        #expect(entered.handle(.enter) == sentence)
+    }
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.first == sentence)
+    let index = try #require(session.choices.prefix(Composition.pageSize).firstIndex(of: file))
+    #expect(session.choices.filter { $0 == file }.count == 1)
+    #expect(session.handle(.text(String(index + 1))) == file)
+}
+
 @Test func convertsTheSuffixOfAnAmbiguousFileWithTheBuiltinDictionary() {
     var session = Composition(engine: Engine())
     session.restore("main.gohanaosu.")
