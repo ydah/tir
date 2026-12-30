@@ -28,9 +28,13 @@ final class InputController: IMKInputController, @unchecked Sendable {
         engine.englishBias = min(10000, max(-10000, Self.settings.englishBias?[id] ?? 0))
         return engine
     }()
-    private lazy var state = Composition(engine: engine, live: Self.settings.live == true,
-                                         autoCommit: Self.settings.autoCommit ?? true,
-                                         eagerPreviewCandidates: Self.settings.neural == true)
+    private lazy var state: Composition = {
+        personalizationActive = false
+        return Composition(engine: engine, live: Self.settings.live == true,
+                           autoCommit: Self.settings.autoCommit ?? true,
+                           eagerPreviewCandidates: Self.settings.neural == true)
+    }()
+    private var personalizationActive: Bool? // nil before the first use of state
     private lazy var panel = CandidatePanel()
     private let assistant = Assistant()
     private var ranking: Task<Void, Never>?
@@ -40,8 +44,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
     private let noRange = NSRange(location: NSNotFound, length: 0)
 
     private var allowed: Bool {
-        Self.settings.allows(client()?.bundleIdentifier(), secure: IsSecureEventInputEnabled(),
-                             privateMode: Self.privateMode)
+        guard !IsSecureEventInputEnabled() else { return false }
+        return Self.settings.allows(client()?.bundleIdentifier(), secure: false, privateMode: Self.privateMode)
     }
 
     private func cancelPending() {
@@ -49,23 +53,35 @@ final class InputController: IMKInputController, @unchecked Sendable {
         assistant.cancel()
     }
 
+    @discardableResult
+    private func discardPersonalization() -> Bool {
+        last = nil
+        notes.removeAll()
+        guard personalizationActive == true else { return false }
+        personalizationActive = false
+        return state.discardPersonalization()
+    }
+
+    private func permitsClientInput() -> Bool {
+        guard !IsSecureEventInputEnabled() else {
+            discardPersonalization()
+            panel.hide()
+            return false
+        }
+        return true
+    }
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event, event.type == .keyDown, sender is IMKTextInput, Thread.isMainThread else { return false }
-        let (keys, choosing) = MainActor.assumeIsolated { (Self.settings.keys ?? [:], !state.lazyChoices.isEmpty) }
+        guard let (keys, choosing) = MainActor.assumeIsolated({ () -> ([String: String], Bool)? in
+            cancelPending()
+            guard permitsClientInput() else { return nil }
+            return (Self.settings.keys ?? [:], !state.lazyChoices.isEmpty)
+        }) else { return false }
         let action = Action.parse(event, keys: keys, choosing: choosing)
         return MainActor.assumeIsolated {
             guard let client = client() else { return false }
-            cancelPending()
-            if !allowed {
-                last = nil
-                state.sessionLearning = false
-                state.context = ""
-                state.preferences = [:]
-            }
-            guard !IsSecureEventInputEnabled() else {
-                panel.hide()
-                return false
-            }
+            if !allowed, discardPersonalization() { render(client) }
             guard let action else { return false }
             switch action {
             case .input(let key): return input(key, client)
@@ -93,6 +109,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
     private func input(_ key: Key, _ client: IMKTextInput) -> Bool {
         let raw = state.raw
         if raw.isEmpty, !state.isDirect, allowed, case .text = key {
+            personalizationActive = true
             state.sessionLearning = Self.settings.sessionLearning == true
             state.preferences = Self.preferences
             state.context = preceding(client, count: 48)?.0 ?? String((last?.text ?? "").suffix(48))
@@ -111,6 +128,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
         if !committed.isEmpty {
             client.insertText(committed, replacementRange: noRange)
             if allowed {
+                personalizationActive = true
                 last = state.raw.isEmpty ? (raw, committed, client.selectedRange().location) : nil
                 state.context = String(committed.suffix(48))
             }
@@ -175,6 +193,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
     }
 
     private func run(_ request: Request, delay: Duration = .zero, original: (String, Int)? = nil) {
+        personalizationActive = true
         let generation = state.generation
         assistant.start(request, delay: delay, allowed: { [weak self] in
             self?.allowed == true && self?.state.generation == generation
@@ -202,8 +221,9 @@ final class InputController: IMKInputController, @unchecked Sendable {
         guard Thread.isMainThread else { return }
         MainActor.assumeIsolated {
             cancelPending()
+            guard permitsClientInput() else { return }
+            if !allowed { discardPersonalization() }
             if let client = client(), !state.raw.isEmpty {
-                if state.sessionLearning && !allowed { state.sessionLearning = false }
                 _ = input(.enter, client)
             }
             panel.hide()
@@ -214,11 +234,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
         guard Thread.isMainThread else { return }
         commitComposition(sender)
         MainActor.assumeIsolated {
-            state.reset()
-            state.sessionLearning = false
-            state.context = ""
-            notes.removeAll()
-            last = nil
+            if personalizationActive != nil { state.reset() }
+            discardPersonalization()
             replacing = nil
         }
     }
@@ -230,6 +247,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
         }
         MainActor.assumeIsolated {
             cancelPending()
+            guard permitsClientInput() else { return }
+            if !allowed { discardPersonalization() }
             if let client = client() { _ = input(mode.hasSuffix(".Roman") ? .direct : .japanese, client) }
         }
     }
@@ -249,11 +268,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
 
     @objc private func togglePrivate(_ sender: Any?) {
         Self.privateMode.toggle()
-        state.sessionLearning = false
         cancelPending()
-        notes.removeAll()
-        last = nil
-        state.context = ""
-        state.preferences = [:]
+        guard permitsClientInput() else { return }
+        if discardPersonalization(), let client = client() { render(client) }
     }
 }

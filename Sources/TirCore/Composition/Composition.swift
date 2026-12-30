@@ -271,6 +271,20 @@ public struct Composition: Sendable {
         if !isDirect { phase = .typing }
     }
 
+    package mutating func discardPersonalization() -> Bool {
+        context = ""
+        preferences = [:]
+        sessionLearning = false
+        generation &+= 1
+        deferred = nil
+        lookups = Mozc.Lookups()
+        guard phase == .typing, !raw.isEmpty else { return false }
+        stableCount = 0
+        preview = .whole
+        refreshEditedKeys()
+        return true
+    }
+
     public mutating func restore(_ input: String, undo: Bool = true) {
         reset()
         guard !input.isEmpty else { return }

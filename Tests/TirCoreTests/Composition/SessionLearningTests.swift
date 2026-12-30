@@ -176,45 +176,48 @@ private func privacyResetRefreshesUnchosenInput(_ personalization: Personalizati
 
     var entering = draft()
     if live { #expect(entering.marked == "箸") }
-    entering.sessionLearning = false
-    entering.context = ""
-    entering.preferences = [:]
+    _ = entering.discardPersonalization()
     #expect(entering.raw == "hashi")
     #expect(entering.marked == (live ? "橋" : "はし"))
     #expect(entering.handle(.enter) == (live ? "橋" : "はし"))
 
     var choosing = draft()
     let generation = choosing.generation
-    choosing.sessionLearning = false
-    choosing.context = ""
-    choosing.preferences = [:]
+    _ = choosing.discardPersonalization()
     choosing.offer([offered], generation: generation)
     #expect(choosing.handle(.space) == "")
     #expect(choosing.choices.first == "橋")
+}
+
+@Test func privacyResetDropsSurroundingContext() throws {
+    let engine = try previewEngine("""
+    かてい	0	0	300	仮定
+    かてい	0	0	500	家庭
+    """)
+    var session = Composition(engine: engine, live: true)
+    session.context = "新しい家庭が隣へ越してきた。"
+    session.handle(.text("katei"))
+    #expect(session.marked == "家庭")
+    _ = session.discardPersonalization()
+    #expect(session.handle(.enter) == "仮定")
 }
 
 @Test func privacyResetPreservesSelectedCandidatesLiteralConversionAndKeyEdits() {
     var session = Composition(engine: Engine(), live: true)
     open(&session)
     session.handle(.down)
-    session.sessionLearning = false
-    session.context = ""
-    session.preferences = [:]
+    _ = session.discardPersonalization()
     #expect(session.handle(.enter) == "箸")
 
     session.handle(.text("hashi"))
     session.handle(.function(10))
-    session.sessionLearning = false
-    session.context = ""
-    session.preferences = [:]
+    _ = session.discardPersonalization()
     #expect(session.handle(.enter) == "hashi")
 
     session.handle(.text("xhashi"))
     session.handle(.start)
     session.handle(.forwardDelete)
-    session.sessionLearning = false
-    session.context = ""
-    session.preferences = [:]
+    _ = session.discardPersonalization()
     #expect(session.marked == "hashi")
     #expect(session.editCaret == 0)
     #expect(session.handle(.enter) == "橋")
