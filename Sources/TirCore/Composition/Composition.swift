@@ -71,6 +71,24 @@ public struct Composition: Sendable {
     private mutating func stable(appending text: String = "") -> [Segment] {
         guard live else { return [] }
         let parts = segments
+        if stableCount > 0, let file = engine.previewFile(in: raw, includingIncomplete: false) {
+            var start = 0
+            let fixed = parts.prefix(stableCount)
+            for i in fixed.indices {
+                let part = fixed[i]
+                let end = start + part.raw.count
+                if file.overlaps(start..<end), start..<end != file || part.raw != part.text {
+                    if !fixed[i...].contains(where: { part in
+                        preferences[part.raw]?[part.text] != nil || corrections.contains(part)
+                            || engine.registeredWords(for: part.raw).contains(part.text)
+                    }) {
+                        return Array(fixed.prefix(i))
+                    }
+                    break
+                }
+                start = end
+            }
+        }
         let smallKana = "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ"
         func endsInKana(_ raw: String) -> Bool {
             guard let scalar = raw.last?.unicodeScalars.first else { return false }

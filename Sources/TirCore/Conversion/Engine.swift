@@ -410,11 +410,12 @@ public struct Engine: Converter {
         return kana.dropFirst(particle.count)
     }
 
-    func previewFile(in input: String) -> Range<Int>? {
+    func previewFile(in input: String, includingIncomplete: Bool = true) -> Range<Int>? {
         guard input.utf8.contains(UInt8(ascii: ".")) else { return nil }
         let raw = Array(input)
         guard raw.count <= Self.conversionLimit else { return nil }
-        return path(in: raw, keys: normalized(input, characters: raw), firstSlash: raw.firstIndex(of: "/"), preview: true)
+        return path(in: raw, keys: normalized(input, characters: raw), firstSlash: raw.firstIndex(of: "/"),
+                    preview: includingIncomplete)
     }
 
     private func path(in raw: [Character], keys: [Character], firstSlash: Int?, preview: Bool = false) -> Range<Int>? {
