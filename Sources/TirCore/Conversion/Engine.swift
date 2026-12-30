@@ -1703,7 +1703,7 @@ public struct Engine: Converter {
     Notion Figma Discord Outlook Gmail Excel PowerPoint Word Keynote Numbers Pages Finder
     spreadsheet document slide presentation meeting agenda minutes calendar schedule deadline
     task ticket report summary screenshot attachment feedback draft comment approval invoice
-    irb iPhone localhost PyTorch ping
+    irb iPhone localhost PyTorch ping mail
     """.split(whereSeparator: \.isWhitespace).map(String.init)
 
     private static let english = englishWithCorrections + additionalEnglish
