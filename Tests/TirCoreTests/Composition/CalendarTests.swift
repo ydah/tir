@@ -85,6 +85,11 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
     から\t0\t0\t100\tから
     に\t0\t0\t100\tに
     いく\t0\t0\t100\t行く
+    ぶじ\t0\t0\t100\t無事
+    じゅんび\t0\t0\t100\t準備
+    でんしゃ\t0\t0\t100\t電車
+    すぎた\t0\t0\t100\t過ぎた
+    こーひー\t0\t0\t100\tコーヒー
     です\t0\t0\t100\tです
     """) : Engine()
     for (keys, formats) in [
@@ -106,6 +111,15 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
         ("gozenichijidesu", ["午前1時です", "01:00です"]),
         ("gojihan.", ["5時半。", "05:30。"]),
         ("gogosanjiniiku", dictionary ? ["午後3時に行く", "15:00に行く"] : ["午後3時にいく", "15:00にいく"]),
+        ("gogosanjinibujinitsuku", dictionary ? ["午後3時に無事につく", "15:00に無事につく"] : ["午後3時にぶじにつく", "15:00にぶじにつく"]),
+        ("gogosanjinijunbisuru", dictionary ? ["午後3時に準備する", "15:00に準備する"] : ["午後3時にじゅんびする", "15:00にじゅんびする"]),
+        ("gozenhachijinodensya", dictionary ? ["午前8時の電車", "08:00の電車"] : ["午前8時のでんしゃ", "08:00のでんしゃ"]),
+        ("gogosanjiwosugita", dictionary ? ["午後3時を過ぎた", "15:00を過ぎた"] : ["午後3時をすぎた", "15:00をすぎた"]),
+        ("gogosanjinifunmade", ["午後3時2分まで", "15:02まで"]),
+        ("gogosanjini.", ["午後3時に。", "15:00に。"]),
+        ("gogosanjiniko-hi-", dictionary ? ["午後3時にコーヒー", "15:00にコーヒー"] : ["午後3時にこーひー", "15:00にこーひー"]),
+        ("gogosanjiha", ["午後3時は", "15:00は"]),
+        ("gogosanjide", ["午後3時で", "15:00で"]),
         ("8:05", ["8時5分"]), ("12:30", ["12時30分"]),
     ] {
         var session = Composition(engine: engine, live: live)
@@ -122,7 +136,10 @@ func calendarChoicesOfferClockFormatsOnSpace(live: Bool, dictionary: Bool) throw
         #expect(session.preferences.isEmpty)
     }
     for keys in ["gojini", "gozenhachijikan", "gogosanjinifunkan", "gogosanjinijuugofunkan",
-                 "gogosanjini.md", "https://gogosanji.net"] {
+                 "gogosanjinifunjuubyou", "gogosanjinijuppunkannoshigoto",
+                 "gogosanjinijuuppunkan", "gogosanjihachijuuppunkan",
+                 "gogosanjini.io", "gogosanjini.ai.", "gogosanjini.java", "gogosanjini.md",
+                 "gogosanjini/foo", "gogosanjini-foo", "https://gogosanji.net"] {
         var session = Composition(engine: engine, live: live)
         session.handle(.text(keys))
         session.handle(.space)
