@@ -63,6 +63,60 @@ func productNamesInJapanese(keys: String, name: String) {
     #expect(engine.candidates("githubactionswotsukau").first?.text == "社内CIを使う")
 }
 
+@Test func registeredTechnicalIdentifiersRespectLiteralBoundaries() throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try """
+    github\t社内サービス
+    githubactions\t社内CI
+    gpt4\t登録モデル
+    railsnoapuriwotsukuru\t登録した文
+    foo\t別名
+    apikey\t鍵
+    user_id\t利用者番号
+    next.js\t登録製品
+    .env\t環境設定
+    foo-bar\tハイフン登録
+    ko-hi-\t登録の飲料
+    logs/next.js\tファイル
+    https://next.js\tサイト
+    foo@next.js\tメール
+    2026-12-30\t登録の日付
+    """.write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+    let base = Engine()
+
+    for (raw, expected) in [
+        ("GitHub", "社内サービス"),
+        ("GitHubActions", "社内CI"),
+        ("Railsnoapuriwotsukuru", "登録した文"),
+        ("GPT4", "登録モデル"),
+        ("ApiKey", "鍵"),
+        ("USER_ID", "利用者番号"),
+        ("next.js", "登録製品"),
+        (".env", "環境設定"),
+        ("foo-bar", "ハイフン登録"),
+        ("ko-hi-", "登録の飲料"),
+    ] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        #expect(engine.lattice(raw)[0].filter { $0.text == expected }.map(\.segments)
+                == [[Segment(raw: raw, text: expected)]])
+    }
+    #expect(engine.candidates("GitHubwotsukau").first?.text == "社内サービスを使う")
+    #expect(engine.candidates("user_idwoyomu").first?.text == "利用者番号を読む")
+    #expect(engine.candidates("user_idを").first?.text == "利用者番号を")
+
+    for raw in ["foo_bar", "ApiKeyX", "ApiKeynote", "User_IDnote", "RailsnoapuriwotsukuruX",
+                "logs/next.js", "https://next.js", "foo@next.js", "2026-12-30", "z/"] {
+        #expect(engine.candidates(raw) == base.candidates(raw))
+    }
+    var session = Composition(engine: engine, live: true)
+    for key in "GitHub" { session.handle(.text(String(key))) }
+    #expect(session.marked == "社内サービス")
+    session.handle(.function(10))
+    #expect(session.handle(.enter) == "GitHub")
+}
+
 @Test func englishScanPreservesCorrectionOrderAndUserReadings() throws {
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
