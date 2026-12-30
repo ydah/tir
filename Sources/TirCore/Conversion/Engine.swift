@@ -401,7 +401,8 @@ public struct Engine: Converter {
 
     private func japaneseReading(_ input: ArraySlice<Character>) -> String? {
         guard !input.contains(where: { $0.isUppercase || $0 == "_" }) else { return nil }
-        let kana = reading(String(input))
+        let raw = Array(input)
+        let kana = reading(raw, keys: normalized(String(input), characters: raw))
         return kana.contains(where: { $0.isASCII && $0.isLetter }) ? nil : kana
     }
 
@@ -435,12 +436,12 @@ public struct Engine: Converter {
                 }
         }
 
-        func scanArguments(after opening: Int) -> (end: Int, closed: Bool, quoted: Bool, nested: Bool)? {
+        func scanArguments(after opening: Int) -> (end: Int, closed: Bool, quoted: Bool, nestedCall: Bool)? {
             var end = opening + 1
             var depth = 1
             var quote: Character?
             var quoted = false
-            var nested = false
+            var nestedCall = false
             while end < raw.count, depth > 0 {
                 let key = raw[end]
                 if let delimiter = quote {
@@ -458,7 +459,8 @@ public struct Engine: Converter {
                         quoted = true
                     case "(":
                         depth += 1
-                        nested = true
+                        let previous = raw[end - 1]
+                        nestedCall = nestedCall || previous.isLetter || previous.isNumber || previous == "_"
                     case ")":
                         depth -= 1
                     default:
@@ -467,21 +469,12 @@ public struct Engine: Converter {
                 }
                 end += 1
             }
-            return (end, depth == 0, quoted, nested)
+            return (end, depth == 0, quoted, nestedCall)
         }
 
         let name = raw[..<opening]
         guard isCallName(name), let call = scanArguments(after: opening) else { return nil }
         var end = call.end
-        let hasLiteralSyntax = call.quoted || (call.closed && end == opening + 2)
-            || name.contains(where: { "._-".contains($0) || $0.isNumber })
-            || name.dropFirst().contains(where: \.isUppercase)
-        if !hasLiteralSyntax {
-            let codeName = Self.englishWords[String(name).lowercased()] != nil || japaneseReading(name) == nil
-            let arguments = raw[(opening + 1)..<(call.closed ? end - 1 : end)]
-            guard codeName, call.nested || japaneseReading(arguments) == nil
-                    || arguments.contains(where: \.isNumber) else { return nil }
-        }
         while end < raw.count, raw[end] == "." {
             let member = raw[(end + 1)...].prefix(while: Self.isLiteralIdentifierKey)
             let next = member.endIndex
@@ -489,6 +482,35 @@ public struct Engine: Converter {
                   let chained = scanArguments(after: next) else { break }
             end = chained.end
         }
+        if end > call.end || call.nestedCall || (call.closed && end == opening + 2) { return 0..<end }
+
+        let nameText = String(name)
+        if hasUserEntries {
+            let nameKeys = Array(name)
+            let mixedCase = zip(name, name.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
+            if let registered = registeredIdentifier(in: nameKeys, keys: normalized(nameText, characters: nameKeys),
+                                                     mixedCase: mixedCase, inferredIdentifier: nil),
+               registered.upperBound < opening {
+                return nil
+            }
+        }
+        if name.contains(where: { ".-".contains($0) || $0.isNumber })
+            || Self.englishWords[nameText]?.text == nameText { return 0..<end }
+        guard let kana = japaneseReading(name) else { return 0..<end }
+        let arguments = raw[(opening + 1)..<(call.closed ? end - 1 : end)]
+        let opaqueArguments = japaneseReading(arguments) == nil
+        func isJapaneseWord(_ reading: String) -> Bool {
+            if Self.japanese[reading] != nil || user[reading] != nil { return true }
+            return dictionary?.words(reading).words.contains {
+                !opaqueArguments || $0.text.kana(offset: -96) != reading
+            } == true
+        }
+        guard !isJapaneseWord(kana), !Self.japaneseParticles.contains(where: {
+            guard let particle = kana.firstRange(of: $0) else { return false }
+            let stem = kana[..<particle.lowerBound]
+            return stem.count >= 2 && isJapaneseWord(String(stem))
+        }) else { return nil }
+        guard call.quoted || opaqueArguments || arguments.contains(where: \.isNumber) else { return nil }
         return 0..<end
     }
 
@@ -665,7 +687,6 @@ public struct Engine: Converter {
         let limit = min(32, userScanLengths[Unicode.Scalar(first), default: 0])
         guard limit > 0, preview || !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
         let splitsInput = (inferredIdentifier?.count ?? raw.count) < raw.count
-        let isCall = raw.contains("(") && raw.allSatisfy(\.isASCII)
         let filenameEnd = inferredIdentifier.flatMap { raw[$0].contains(".") ? $0.upperBound : nil } ?? 0
         var hasLetter = false
         var hasMarker = mixedCase
@@ -679,7 +700,7 @@ public struct Engine: Converter {
             let exact = end == raw.count
             guard hasLetter, hasMarker || (exact && splitsInput), user[String(keys[...i])] != nil else { continue }
             if exact || preview { return 0..<end }
-            guard !isCall, end >= filenameEnd else { continue }
+            guard end >= filenameEnd else { continue }
             if let body = particleBody(raw[end...]),
                !raw[end].isASCII || (body.count >= 2 && body.first?.isASCII == false) {
                 match = 0..<end
@@ -1159,7 +1180,7 @@ public struct Engine: Converter {
         let callIdentifier = !lowercaseLetters && bytes.contains(UInt8(ascii: "(")) ? self.callIdentifier(in: raw) : nil
         let inferredIdentifier = callIdentifier ?? shortcutIdentifier
             ?? (lowercaseLetters || n > Self.conversionLimit ? nil : self.identifier(in: raw, keys: keys, mixedCase: mixedCase))
-        let registeredIdentifier = hasUserEntries && !lowercaseLetters && n <= Self.conversionLimit
+        let registeredIdentifier = hasUserEntries && !lowercaseLetters && callIdentifier == nil && n <= Self.conversionLimit
             ? registeredIdentifier(in: raw, keys: keys, mixedCase: mixedCase,
                                    inferredIdentifier: inferredIdentifier) : nil
         let identifier = registeredIdentifier ?? inferredIdentifier
