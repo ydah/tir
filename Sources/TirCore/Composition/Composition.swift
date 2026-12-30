@@ -175,21 +175,24 @@ public struct Composition: Sendable {
                                                       before: boundary, lookups: &lookups) {
                 return nasal
             }
-            if parts.count - boundary == 2 {
-                let tail = parts[boundary].raw + parts[boundary + 1].raw
+            let tail = parts[boundary...]
+            if boundary == word + 1, (2...3).contains(tail.count) {
+                let fragments = tail.dropLast(tail.last.map(Engine.isPreviewFragment) == true ? 1 : 0)
+                let pending = fragments.count == 2 && fragments.last?.text.last == "っ" &&
+                    parts[word].text == engine.reading(parts[word].raw)
                 // A kanji conversion can disguise the unfinished end of a compound.
-                if boundary == word + 1,
-                   parts[boundary...].contains(where: { part in
-                       part.text.unicodeScalars.contains { $0.properties.isIdeographic }
-                   }),
-                   engine.joinsPreviewWord(tail, stem: parts[word].raw, appending: text, lookups: &lookups) {
-                    return word
+                if pending || (tail.count == 2 && tail.contains { part in
+                    part.text.unicodeScalars.contains { $0.properties.isIdeographic }
+                }) {
+                    if engine.joinsPreviewWord(tail.map(\.raw).joined(), stem: parts[word].raw, appending: text,
+                                               allowPrefix: pending, lookups: &lookups) {
+                        return word
+                    }
                 }
+            } else if tail.count == 2, boundary == word + 2, Engine.isParticle(parts[word + 1].text),
+                      engine.joinsPreviewWord(tail.map(\.raw).joined(), appending: text, lookups: &lookups) {
                 // Two provisional morae after a particle can finish a word that changes its context.
-                if boundary == word + 2, Engine.isParticle(parts[word + 1].text),
-                   engine.joinsPreviewWord(tail, appending: text, lookups: &lookups) {
-                    return stableCount
-                }
+                return stableCount
             }
         }
         return boundary

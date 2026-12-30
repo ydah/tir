@@ -188,16 +188,24 @@ public struct Engine: Converter {
         return false
     }
 
-    func joinsPreviewWord(_ tail: String, stem: String = "", appending text: String, lookups: inout Mozc.Lookups?) -> Bool {
+    func joinsPreviewWord(_ tail: String, stem: String = "", appending text: String, allowPrefix: Bool = false,
+                          lookups: inout Mozc.Lookups?) -> Bool {
         guard let dictionary else { return false }
         let input = stem + tail
-        let kana = reading(input, final: false)
-        guard !stem.isEmpty || kana.count(where: { !"ぁぃぅぇぉゃゅょゎ".contains($0) }) == 2 else { return false }
+        var kana = reading(input, final: false)
+        if allowPrefix, kana.last?.isASCII == true {
+            let unfinished = kana.reversed().prefix { $0.isASCII && $0.isLetter }
+            guard isIncompleteMora(String(unfinished.reversed())) else { return false }
+            kana.removeLast(unfinished.count)
+        }
+        guard !kana.isEmpty, !stem.isEmpty || kana.count(where: { !"ぁぃぅぇぉゃゅょゎ".contains($0) }) == 2
+        else { return false }
         let matches = lookups?.words(kana, in: dictionary) ?? dictionary.words(kana)
         guard matches.hasLonger else { return false }
         if text.isEmpty { return true }
         let completed = reading(input + text)
-        return !(lookups?.words(completed, in: dictionary) ?? dictionary.words(completed)).words.isEmpty
+        let next = lookups?.words(completed, in: dictionary) ?? dictionary.words(completed)
+        return !next.words.isEmpty || (allowPrefix && next.hasLonger)
     }
 
     func previewNasalBoundary(in input: Substring, segments: ArraySlice<Segment>, before frozenEnd: Int,
