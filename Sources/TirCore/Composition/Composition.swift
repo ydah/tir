@@ -676,7 +676,7 @@ public struct Composition: Sendable {
             }
         }
         if key == .direct || key == .japanese {
-            let result = finalizedText
+            let result = isProofreading ? raw : finalizedText
             if !result.isEmpty { beforeCorrection = nil }
             reset()
             phase = key == .direct ? .direct : .typing

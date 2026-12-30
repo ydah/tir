@@ -246,7 +246,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
             let isProtected = !allowed
             if isProtected { discardPersonalization() }
             if let client = client(), !state.raw.isEmpty {
-                _ = input(.enter, client, isProtected: isProtected)
+                _ = input(state.isProofreading ? .escape : .enter, client, isProtected: isProtected)
             }
             panel.hide()
         }
@@ -297,7 +297,12 @@ final class InputController: IMKInputController, @unchecked Sendable {
         Self.privateMode.toggle()
         cancelPending()
         guard permitsClientInput() else { return }
-        if discardPersonalization(), let client = client() { render(client) }
+        let needsRender = discardPersonalization()
+        if replacing != nil, state.isProofreading, let client = client() {
+            _ = input(.escape, client, isProtected: true)
+        } else if needsRender, let client = client() {
+            render(client)
+        }
     }
 }
 
