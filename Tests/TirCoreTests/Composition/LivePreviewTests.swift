@@ -2,12 +2,14 @@ import Foundation
 import Testing
 import TirCore
 
-func previewEngine(_ rows: String, connections: String = "1\n0\n", userWords: String? = nil) throws -> Engine {
+func previewEngine(_ rows: String, connections: String = "1\n0\n", userWords: String? = nil,
+                   romaji: String? = nil) throws -> Engine {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     try rows.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try connections.write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try romaji?.write(to: directory.appending(path: "romanji-hiragana.tsv"), atomically: true, encoding: .utf8)
     let dictionary = directory.appending(path: "dictionary.bin")
     try Engine.buildDictionary(from: directory, to: dictionary)
     let userDictionary = directory.appending(path: "user.tsv")

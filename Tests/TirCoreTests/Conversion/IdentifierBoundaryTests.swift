@@ -269,6 +269,35 @@ func liveConversionRestoresCompletedFileNames(eager: Bool, idleSearch: Bool) thr
     }
 }
 
+@Test(arguments: [false, true])
+func keepsTheObjectParticleAfterHeaderFiles(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    ご\t0\t0\t100\t語
+    さくら\t0\t0\t100\t桜
+    ふぉるだ\t0\t0\t100\tフォルダ
+    よむ\t0\t0\t100\t読む
+    を\t0\t0\t100\tを
+    """, romaji: ".\t。\nma\tま\ni\tい\nn\tん\nhwo\tふぉ\nwo\tを\nyo\tよ\nmu\tむ\n"
+        + "go\tご\nsa\tさ\nku\tく\nra\tら\nru\tる\nda\tだ\n")
+    #expect(engine.reading("hwo") == "ふぉ")
+    for (raw, expected) in [
+        ("main.hwoyomu", "main.hを読む"),
+        ("sakura.hworudawoyomu", "桜。フォルダを読む"),
+        ("go.hworudawoyomu", "語。フォルダを読む"),
+        ("main.hworudawoyomu", "main。フォルダを読む"),
+    ] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        var session = Composition(engine: engine, live: true)
+        var committed = ""
+        for key in raw {
+            committed += session.handle(.text(String(key))) ?? ""
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(committed + session.marked == expected)
+        #expect(committed + (session.handle(.enter) ?? "") == expected)
+    }
+}
+
 @Test(arguments: [false, true], [false, true])
 func keepsTrailingPunctuationAfterFiles(eager: Bool, idleSearch: Bool) throws {
     let engine = try previewEngine("""
