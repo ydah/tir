@@ -2,11 +2,19 @@ import Foundation
 import Testing
 import TirCore
 
-@Test func livePreviewKeepsUnfinishedWordsEditable() throws {
+func previewEngine(_ rows: String, connections: String = "1\n0\n") throws -> Engine {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    try rows.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try connections.write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    return try Engine(dictionary: dictionary, userDictionary: nil)
+}
+
+@Test func livePreviewKeepsUnfinishedWordsEditable() throws {
+    let engine = try previewEngine("""
     こ	0	0	300	こ
     こーひー	0	0	300	コーヒー
     ひ	0	0	300	火
@@ -59,11 +67,7 @@ import TirCore
     あげ	2	0	200	上げ
     ま	0	0	100	ま
     ます	0	0	100	ます
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "3\n0\n500\n1500\n500\n0\n0\n0\n0\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """, connections: "3\n0\n500\n1500\n500\n0\n0\n0\n0\n0\n")
 
     for (input, expected) in [
         ("ko-hi-", "コーヒー"),
@@ -107,21 +111,14 @@ import TirCore
 }
 
 @Test func livePreviewKeepsTheParticleAfterEnglishEditable() throws {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    let engine = try previewEngine("""
     で\t0\t0\t100\tで
     で\t0\t1\t150\t出
     た\t1\t0\t100\tた
     ちあ\t1\t0\t100\tチア
     たちあげ\t0\t0\t100\t立ち上げ
     たちあげる\t0\t0\t100\t立ち上げる
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "2\n0\n500\n1000\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """, connections: "2\n0\n500\n1000\n0\n")
 
     let input = "dockercomposedetachiageru"
     let expected = "Docker Composeで立ち上げる"
@@ -133,10 +130,7 @@ import TirCore
 }
 
 @Test func automaticCommitKeepsAProvisionalPrefixEditable() throws {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    let engine = try previewEngine("""
     きのう\t0\t0\t100\t機能
     きのう\t0\t0\t200\t昨日
     は\t0\t0\t100\tは
@@ -149,11 +143,7 @@ import TirCore
     について\t0\t0\t100\tについて
     はなしあい\t0\t0\t100\t話し合い
     ました\t0\t0\t100\tました
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """)
 
     let input = "kinouhakaisyanokaigideatarashiipurojekutonitsuitehanashiaimashita"
     var session = Composition(engine: engine, live: true)
@@ -214,10 +204,7 @@ func automaticCommitKeepsARegisteredWholeCandidateEditable(idleSearch: Bool, rer
 
 @Test(arguments: [false, true])
 func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    let engine = try previewEngine("""
     せんご\t0\t0\t100\t戦後
     は\t0\t0\t100\tは
     はだか\t0\t0\t100\t裸
@@ -240,11 +227,7 @@ func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
     かいせつ\t0\t0\t100\t解説
     し\t0\t0\t100\tし
     しょ\t0\t0\t100\t書
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """)
 
     for (input, expected) in [
         ("センゴハダカイッカンカラ", "戦後裸一貫から"),
@@ -268,10 +251,7 @@ func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
 
 @Test(arguments: [false, true])
 func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    let engine = try previewEngine("""
     ようじ\t0\t0\t300\t幼児
     ようじ\t0\t0\t500\t用事
     が\t0\t0\t100\tが
@@ -291,11 +271,7 @@ func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
     これ\t0\t0\t100\tこれ
     は\t0\t0\t100\tは
     うどん\t0\t0\t100\tうどん
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """)
 
     for (input, expected) in [
         ("youjigasunda", "用事が済んだ"),
@@ -326,10 +302,7 @@ func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
 }
 
 @Test func livePreviewUsesWrittenFacilityAsContextForOpening() throws {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    let engine = try previewEngine("""
     としょ\t0\t0\t100\t図書
     しょか\t0\t0\t100\t初夏
     としょかん\t0\t0\t100\t図書館
@@ -345,11 +318,7 @@ func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
     じ\t0\t0\t100\t時
     か\t0\t0\t100\t化
     じかん\t0\t0\t100\t時間
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """)
 
     for (input, expected) in [
         ("としょかんのかいかんじかん", "図書館の開館時間"),
@@ -367,10 +336,7 @@ func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
 
 @Test(arguments: [false, true])
 func livePreviewKeepsTwoPartsOfAnUnfinishedWordEditable(idleSearch: Bool) throws {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try """
+    let engine = try previewEngine("""
     つなみ\t0\t0\t100\t津波
     つなみけいほう\t0\t0\t100\t津波警報
     けい\t0\t0\t100\t系
@@ -381,11 +347,7 @@ func livePreviewKeepsTwoPartsOfAnUnfinishedWordEditable(idleSearch: Bool) throws
     じゅ\t0\t0\t100\t樹
     ぎょ\t0\t0\t100\t魚
     じゅぎょう\t0\t0\t100\t授業
-    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
-    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
-    let dictionary = directory.appending(path: "dictionary.bin")
-    try Engine.buildDictionary(from: directory, to: dictionary)
-    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+    """)
 
     for (input, expected) in [
         ("けいほうのじゅぎょう", "刑法の授業"),
