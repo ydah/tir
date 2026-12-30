@@ -947,7 +947,8 @@ public struct Engine: Converter {
 
     private static func hasPastNarrative(_ kana: String) -> Bool {
         guard kana.hasPrefix(pastNarrativePrefix) else { return false }
-        let clause = kana.dropFirst(pastNarrativePrefix.count).prefix { !"。！？".contains($0) }
+        var clause = kana.dropFirst(pastNarrativePrefix.count).prefix { !"。！？!?".contains($0) }
+        while clause.last == "、" { clause = clause.dropLast() }
         let ending = ["ました", "でした", "だった", "かった"].first { clause.hasSuffix($0) }
         guard ending != nil || clause.hasSuffix("た") || clause.hasSuffix("んだ") || clause.hasSuffix("いだ") else { return false }
         let predicate = clause.dropLast(ending?.count ?? 1)
