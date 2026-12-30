@@ -69,6 +69,49 @@ import Testing
     #expect(Composition.calendarChoices("らいしゅうげつよう", now: fallBack, calendar: calendar).first == "2024年11月4日")
 }
 
+@Test(arguments: [false, true])
+func calendarChoicesOfferClockFormatsOnSpace(live: Bool) throws {
+    let engine = Engine()
+    for (keys, formats) in [
+        ("gozenhachiji", ["午前8時", "08:00"]),
+        ("gogosanjihan", ["午後3時半", "15:30"]),
+        ("nijijuugofun", ["2時15分", "02:15"]),
+        ("juuhachijigofun", ["18時5分", "18:05"]),
+        ("8:05", ["8時5分"]), ("12:30", ["12時30分"]),
+    ] {
+        var session = Composition(engine: engine, live: live)
+        session.sessionLearning = true
+        for key in keys { session.handle(.text(String(key))) }
+        let first = try #require(session.candidates.first?.text)
+        if keys.contains(":") { #expect(first == keys) }
+        #expect(session.choices.isEmpty)
+        var direct = session
+        #expect(direct.handle(.enter) == (live ? session.marked : engine.reading(keys)))
+        session.handle(.space)
+        #expect(Array(session.choices.prefix(1 + formats.count)) == [first] + formats)
+        #expect(session.handle(.text("2")) == formats[0])
+        #expect(session.preferences.isEmpty)
+    }
+}
+
+@Test func calendarChoicesRequireAnUnambiguousClockReading() {
+    for (reading, expected) in [
+        ("れいじいっぷん", ["0時1分", "00:01"]), ("ごごれいじろっぷん", ["午後0時6分", "12:06"]),
+        ("よじじゅっぷん", ["4時10分", "04:10"]), ("しちじじっぷん", ["7時10分", "07:10"]),
+        ("くじじゅういっぷん", ["9時11分", "09:11"]), ("じゅうじさんじゅっぷん", ["10時30分", "10:30"]),
+        ("にじゅうさんじごじゅうきゅうふん", ["23時59分", "23:59"]),
+        ("ごぜんじゅうにじ", ["午前12時"]), ("ごごじゅうにじはん", ["午後12時半"]),
+        ("00:00", ["0時0分"]), ("23:59", ["23時59分"]),
+    ] {
+        #expect(Composition.calendarChoices(reading) == expected)
+    }
+    for reading in ["にじ", "くじ", "ごじ", "ごぜんじ", "じはん", "ごごさんじに", "よじはんから",
+                    "いちじいちぷん", "いちじろくじゅっぷん", "ごごじゅうさんじ", "にじゅうよじはん",
+                    "24:00", "8:60", "8:5", "012:30", "12:30:00", "8:05-9:05", "１２:３０", "host:80"] {
+        #expect(Composition.calendarChoices(reading).isEmpty)
+    }
+}
+
 @Test func calendarChoicesUseMondayBasedWeeks() throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
