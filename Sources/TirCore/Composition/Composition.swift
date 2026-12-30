@@ -188,6 +188,11 @@ public struct Composition: Sendable {
                 if boundary == parts.endIndex && !unfinished { editableWords -= 1 }
             } else if editableWords == 0 {
                 let end = stableBoundary(in: parts, after: i, before: boundary, appending: text)
+                // shortcut: keep た searchable after written っ stems, use POS metadata for other endings.
+                if end > stableCount, end >= 2, parts[end - 1].text == "た",
+                   parts[end - 2].text.utf8.count > 3, parts[end - 2].text.last == "っ" {
+                    return Array(parts.prefix(end - 1))
+                }
                 return Array(parts.prefix(end))
             } else {
                 editableWords -= 1
