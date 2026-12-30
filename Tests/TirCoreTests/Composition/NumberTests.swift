@@ -49,6 +49,7 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
         ("8:05goro", "8:05ごろ"), ("8:05goroni", "8:05ごろに"), ("08:05mae", "08:05前"),
         ("8:05gorokarakaigi", "8:05ごろから会議"), ("8:05suginiatsumaru", "8:05過ぎに集まる"),
         ("8:05maeni.", "8:05前に。"), ("8:05sugi", "8:05過ぎ"), ("8:05すぎから", "8:05過ぎから"),
+        ("8:05goroniiku.", "8:05ごろに行く。"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
@@ -87,7 +88,8 @@ func numericTimesKeepLatinSuffixesLiteral(live: Bool, idle: Bool) throws {
     おん	0	0	100	音
     ちおん	0	0	100	地温
     """)
-    for raw in ["8:05nintendo", "8:05noon", "8:05notion"] {
+    for raw in ["8:05nintendo", "8:05noon", "8:05notion", "8:05maenikaigi.md", "8:05goroniiku.md",
+                "8:05maeniiku.com", "8:05suginiiku?foo=bar", "8:05niiku.md"] {
         #expect(engine.candidates(raw).map(\.text) == [raw])
         var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
         var committed = ""
@@ -95,9 +97,34 @@ func numericTimesKeepLatinSuffixesLiteral(live: Bool, idle: Bool) throws {
             committed += session.handle(.text(String(key))) ?? ""
             if idle { session.offer(engine.candidates(session.raw), generation: session.generation) }
         }
-        #expect(committed + session.marked == raw)
-        #expect(committed + (session.handle(.space) ?? "") == raw + " ")
+        #expect(committed + session.marked == raw, "\(raw)")
+        var entered = session
+        #expect(committed + (entered.handle(.enter) ?? "") == raw, "\(raw)")
+        var selecting = session
+        selecting.handle(.down)
+        selecting.handle(.escape)
+        #expect(selecting.raw == raw && selecting.marked == raw, "\(raw)")
+        #expect(committed + (session.handle(.space) ?? "") == raw + " ", "\(raw)")
     }
+}
+
+@Test func numericTimesConvertAgainAfterDeletingFileExtension() {
+    var session = Composition(engine: Engine(), live: true)
+    for key in "8:05goroniiku.md" { session.handle(.text(String(key))) }
+    session.handle(.backspace)
+    session.handle(.backspace)
+    #expect(session.marked == "8:05ごろに行く。")
+    session.handle(.text("m"))
+    session.handle(.text("d"))
+    #expect(session.handle(.enter) == "8:05goroniiku.md")
+}
+
+@Test func numericTimesStillAutoCommitLongSentences() {
+    let raw = "8:05goroni" + String(repeating: "kaiginiikimasu,", count: 5) + "owarimasu."
+    var session = Composition(engine: Engine(), live: true)
+    var committed = ""
+    for key in raw { committed += session.handle(.text(String(key))) ?? "" }
+    #expect(committed.hasPrefix("8:05ごろに"))
 }
 
 @Test func numericDatesRequireAValidISODate() {
