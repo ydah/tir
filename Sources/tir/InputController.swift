@@ -42,10 +42,12 @@ final class InputController: IMKInputController, @unchecked Sendable {
     private var notes: [String: String] = [:]
     private var last: (raw: String, text: String, end: Int)?
     private var replacing: String?
+    private var privateDraft = false
+    private var surroundingText = SurroundingTextRange()
     private let noRange = NSRange(location: NSNotFound, length: 0)
 
     private var allowed: Bool {
-        guard !IsSecureEventInputEnabled() else { return false }
+        guard !privateDraft, !IsSecureEventInputEnabled() else { return false }
         return Self.settings.allows(client()?.bundleIdentifier(), secure: false, privateMode: Self.privateMode)
     }
 
@@ -55,7 +57,9 @@ final class InputController: IMKInputController, @unchecked Sendable {
     }
 
     @discardableResult
-    private func discardPersonalization() -> Bool {
+    private func discardPersonalization(protectingInput: Bool = false) -> Bool {
+        if personalization != .uninitialized, !state.raw.isEmpty { privateDraft = true }
+        if protectingInput || privateDraft { surroundingText.restrict() }
         last = nil
         notes.removeAll()
         guard personalization == .active else { return false }
@@ -65,7 +69,7 @@ final class InputController: IMKInputController, @unchecked Sendable {
 
     private func permitsClientInput() -> Bool {
         guard !IsSecureEventInputEnabled() else {
-            discardPersonalization()
+            discardPersonalization(protectingInput: true)
             panel.hide()
             return false
         }
@@ -82,10 +86,11 @@ final class InputController: IMKInputController, @unchecked Sendable {
         let action = Action.parse(event, keys: keys, choosing: choosing)
         return MainActor.assumeIsolated {
             guard let client = client() else { return false }
-            if !allowed, discardPersonalization() { render(client) }
+            let isProtected = !allowed
+            if isProtected, discardPersonalization(protectingInput: true) { render(client) }
             guard let action else { return false }
             switch action {
-            case .input(let key): return input(key, client)
+            case .input(let key): return input(key, client, isProtected: isProtected)
             case .undo:
                 guard canReplace(client), let last, !last.raw.isEmpty else { return false }
                 return reopen(client, original: last.text, end: last.end, raw: last.raw)
@@ -109,9 +114,11 @@ final class InputController: IMKInputController, @unchecked Sendable {
         }
     }
 
-    private func input(_ key: Key, _ client: IMKTextInput) -> Bool {
+    private func input(_ key: Key, _ client: IMKTextInput, isProtected: Bool) -> Bool {
         let raw = state.raw
-        if raw.isEmpty, !state.isDirect, allowed, case .text = key {
+        privateDraft = isProtected
+        defer { if privateDraft, state.raw.isEmpty { privateDraft = false } }
+        if raw.isEmpty, !state.isDirect, !privateDraft, case .text = key {
             personalization = .active
             state.sessionLearning = Self.settings.sessionLearning == true
             state.preferences = Self.preferences
@@ -126,13 +133,15 @@ final class InputController: IMKInputController, @unchecked Sendable {
         }
         let opening = key == .space && state.lazyChoices.isEmpty
         guard let committed = state.handle(key) else { return false }
-        if state.lazyChoices.isEmpty || state.raw != raw { notes.removeAll() }
+        if state.lazyChoices.isEmpty || state.raw != raw || key == .escape || key == .backspace { notes.removeAll() }
         if state.raw.isEmpty || !committed.isEmpty { replacing = nil }
         if !committed.isEmpty {
             client.insertText(committed, replacementRange: noRange)
             if allowed {
                 personalization = .active
-                last = state.raw.isEmpty ? (raw, committed, client.selectedRange().location) : nil
+                let end = state.raw.isEmpty || surroundingText.isRestricted ? client.selectedRange().location : NSNotFound
+                last = state.raw.isEmpty ? (raw, committed, end) : nil
+                surroundingText.recordInsertion(committed, endingAt: end)
                 state.context = String(committed.suffix(48))
             }
         }
@@ -170,13 +179,11 @@ final class InputController: IMKInputController, @unchecked Sendable {
         panel.show(state, client: client, notes: notes, original: replacing)
     }
 
-    private func preceding(_ client: IMKTextInput, count: Int) -> (String, Int)? {
-        let cursor = client.selectedRange()
-        guard cursor.location != NSNotFound, cursor.location > 0, cursor.length == 0 else { return nil }
-        let length = min(count, cursor.location)
-        let range = NSRange(location: cursor.location - length, length: length)
-        guard let text = client.attributedSubstring(from: range), text.length == length else { return nil }
-        return (text.string, cursor.location)
+    private func preceding(_ client: IMKTextInput, count: Int, endingAt end: Int? = nil) -> (String, Int)? {
+        guard surroundingText.canRead,
+              let range = surroundingText.preceding(client.selectedRange(), count: count, endingAt: end),
+              let text = client.attributedSubstring(from: range), text.length == range.length else { return nil }
+        return (text.string, range.upperBound)
     }
 
     private func canReplace(_ client: IMKTextInput) -> Bool {
@@ -186,8 +193,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
 
     private func reopen(_ client: IMKTextInput, original: String, end: Int, raw: String, undo: Bool = true) -> Bool {
         let length = original.utf16.count
-        guard canReplace(client), let (actual, cursor) = preceding(client, count: length),
-              actual == original, end == cursor, end >= length else { return false }
+        guard canReplace(client), end >= length, let (actual, _) = preceding(client, count: length, endingAt: end),
+              actual == original else { return false }
         replacing = original
         last = nil
         state.restore(raw, undo: undo)
@@ -225,9 +232,10 @@ final class InputController: IMKInputController, @unchecked Sendable {
         MainActor.assumeIsolated {
             cancelPending()
             guard permitsClientInput() else { return }
-            if !allowed { discardPersonalization() }
+            let isProtected = !allowed
+            if isProtected { discardPersonalization() }
             if let client = client(), !state.raw.isEmpty {
-                _ = input(.enter, client)
+                _ = input(.enter, client, isProtected: isProtected)
             }
             panel.hide()
         }
@@ -238,6 +246,8 @@ final class InputController: IMKInputController, @unchecked Sendable {
         commitComposition(sender)
         MainActor.assumeIsolated {
             if personalization != .uninitialized { state.reset() }
+            privateDraft = false
+            surroundingText.invalidate()
             discardPersonalization()
             replacing = nil
         }
@@ -251,8 +261,11 @@ final class InputController: IMKInputController, @unchecked Sendable {
         MainActor.assumeIsolated {
             cancelPending()
             guard permitsClientInput() else { return }
-            if !allowed { discardPersonalization() }
-            if let client = client() { _ = input(mode.hasSuffix(".Roman") ? .direct : .japanese, client) }
+            let isProtected = !allowed
+            if isProtected { discardPersonalization() }
+            if let client = client() {
+                _ = input(mode.hasSuffix(".Roman") ? .direct : .japanese, client, isProtected: isProtected)
+            }
         }
     }
 
@@ -274,5 +287,37 @@ final class InputController: IMKInputController, @unchecked Sendable {
         cancelPending()
         guard permitsClientInput() else { return }
         if discardPersonalization(), let client = client() { render(client) }
+    }
+}
+
+struct SurroundingTextRange {
+    private var clean: Range<Int>?
+    var isRestricted: Bool { clean != nil }
+    var canRead: Bool { clean?.isEmpty != true }
+
+    mutating func restrict() { clean = 0..<0 }
+
+    mutating func invalidate() {
+        if isRestricted { restrict() }
+    }
+
+    mutating func recordInsertion(_ text: String, endingAt end: Int) {
+        guard let clean else { return }
+        let length = text.utf16.count
+        guard end != NSNotFound, end >= length else {
+            restrict()
+            return
+        }
+        let start = end - length
+        self.clean = (clean.upperBound == start ? clean.lowerBound : start)..<end
+    }
+
+    func preceding(_ cursor: NSRange, count: Int, endingAt end: Int? = nil) -> NSRange? {
+        let location = cursor.location
+        guard location != NSNotFound, cursor.length == 0, end == nil || location == end else { return nil }
+        if let clean, location != clean.upperBound { return nil }
+        let length = min(count, clean?.count ?? location)
+        guard length > 0 else { return nil }
+        return NSRange(location: location - length, length: length)
     }
 }
