@@ -75,7 +75,23 @@ func productNamesInJapanese(keys: String, name: String) {
     #expect(session.handle(.enter) == keys)
 }
 
-@Test(arguments: ["GitHubActionswotsukau()", "GitHubActionswotsukau.yml", "GitLabnotion"])
+@Test(arguments: [".", "。"])
+func capitalizedProductsInConsecutiveSentences(period: String) {
+    let input = "GitHubActionswotsukau" + period + "ReactNativewotsukau" + period
+    var session = Composition(engine: Engine(), live: true)
+    for key in input { session.handle(.text(String(key))) }
+    #expect(session.handle(.space) == "")
+    #expect(session.candidates.first?.segments.map(\.raw).joined() == input)
+    #expect(session.handle(.enter) == "GitHub Actionsを使う。React Nativeを使う。")
+
+    session.handle(.text(input))
+    session.handle(.function(10))
+    #expect(session.handle(.enter) == input)
+}
+
+@Test(arguments: ["GitHubActionswotsukau()", "GitHubActionswotsukau.yml", "GitLabnotion",
+                  "GitHubActionswotsukau.ReactNativewotsukau.yml",
+                  "GitHubActionswotsukau.ReactNativewotsukau()"])
 func capitalizedProductsKeepCodeWhileTyping(keys: String) {
     var session = Composition(engine: Engine(), live: true)
     for key in keys { session.handle(.text(String(key))) }
@@ -102,6 +118,8 @@ func capitalizedProductsKeepCodeWhileTyping(keys: String) {
     let engine = try Engine(dictionary: nil, userDictionary: file)
     #expect(engine.candidates("githubactionswotsukau").first?.text == "社内CIを使う")
     #expect(engine.candidates("GitHubActionswotsukau").first?.text == "社内CIを使う")
+    #expect(engine.candidates("GitHubActionswotsukau.ReactNativewotsukau.").first?.text
+            == "社内CIを使う。React Nativeを使う。")
 }
 
 @Test func registeredTechnicalIdentifiersRespectLiteralBoundaries() throws {
