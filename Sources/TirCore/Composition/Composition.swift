@@ -887,6 +887,17 @@ public struct Composition: Sendable {
         if let phrase = Self.phraseChoice(raw), !paths.contains(where: { $0.text == phrase }) {
             values.append(phrase)
         }
+        if raw.last == ".", raw.dropLast().contains("."), raw.count <= Engine.conversionLimit,
+           engine.previewFile(in: raw, includingIncomplete: false) == nil {
+            let clause = String(raw.dropLast())
+            if let file = engine.previewFile(in: clause, includingIncomplete: false),
+               let candidate = ranked(clause).first(where: { $0.segments.first?.raw.count == file.upperBound }) {
+                let text = candidate.text + engine.reading(".")
+                if !values.contains(text) && !paths.prefix(Self.pageSize).contains(where: { $0.text == text }) {
+                    values.append(text)
+                }
+            }
+        }
         let spellings = engine.readingCorrections(reading, for: raw)
         for text in spellings where !values.contains(text) && !paths.prefix(Self.pageSize).contains(where: { $0.text == text }) {
             values.append(text)
