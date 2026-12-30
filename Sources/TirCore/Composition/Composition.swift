@@ -985,6 +985,11 @@ public struct Composition: Sendable {
         guard let parts = paths.first?.segments,
               let dot = parts.firstIndex(of: Segment(raw: ".", text: "。")),
               dot + 1 < parts.count else { return nil }
+        let punctuation = raw.reversed().prefix(while: { ".,。、".contains($0) }).count
+        let token = String(raw.dropLast(punctuation))
+        if engine.fileRange(in: token, mode: .alternative) == 0..<token.count {
+            return token + engine.reading(String(raw.suffix(punctuation)))
+        }
         let ext = parts[dot + 1]
         let suffix = parts.dropFirst(dot + 2)
         let splitHeader = ext.raw == "hwo" && ext.text == engine.reading(ext.raw)
