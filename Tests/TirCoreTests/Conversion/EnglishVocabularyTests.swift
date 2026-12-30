@@ -63,6 +63,25 @@ func productNamesInJapanese(keys: String, name: String) {
     #expect(engine.candidates("githubactionswotsukau").first?.text == "社内CIを使う")
 }
 
+@Test func englishScanPreservesCorrectionOrderAndUserReadings() throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let reading = String(repeating: "z", count: 32)
+    try """
+    q\t一文字
+    rest\t登録語
+    \(reading)\t三十二文字
+    \(reading)z\t三十三文字
+    """.write(to: file, atomically: true, encoding: .utf8)
+    let engine = try Engine(dictionary: nil, userDictionary: file)
+
+    #expect(engine.lattice("Q")[0].contains { $0.text == "一文字" })
+    #expect(engine.lattice("rest")[0].prefix(3).map(\.text) == ["REST", "test", "登録語"])
+    let longChoices = engine.lattice(reading + "z")[0]
+    #expect(longChoices.contains { $0.segments == [Segment(raw: reading, text: "三十二文字")] })
+    #expect(!longChoices.contains { $0.text == "三十三文字" })
+}
+
 @Test func spaceConvertsJapaneseAfterEnglishWords() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

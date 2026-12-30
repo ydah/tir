@@ -710,7 +710,8 @@ public struct Engine: Converter {
     private func edges(_ input: String, context: String, reachableOnly: Bool = false,
                        lookups: inout Mozc.Lookups?) -> ([Character], [[Edge]]) {
         let raw = Array(input)
-        let lowercaseLetters = input.utf8.allSatisfy { (97...122).contains($0) }
+        let bytes = input.utf8
+        let lowercaseLetters = bytes.allSatisfy { (97...122).contains($0) }
         let keys = lowercaseLetters ? raw : normalized(input, characters: raw)
         var graph = [[Edge]](repeating: [], count: raw.count)
         guard !raw.isEmpty else { return (raw, graph) }
@@ -793,23 +794,33 @@ public struct Engine: Converter {
             }
             let keys = i < prefixKeys.count ? prefixKeys : keys
             let n = keys.count
-            if let first = keys[i].asciiValue, keys[i].isLetter {
-                var key = ""
+            if let first = keys[i].asciiValue, (97...122).contains(first) {
                 let userMaxLength = min(32, userScanLengths[Unicode.Scalar(first), default: 0])
-                let englishMaxLength: Int
-                if i + 1 < n, let second = keys[i + 1].asciiValue {
-                    englishMaxLength = Self.englishScanLengths[UInt16(first) << 8 | UInt16(second), default: 1]
+                let englishLengths: UInt32
+                if i + 1 < n, let second = keys[i + 1].asciiValue, (97...122).contains(second) {
+                    englishLengths = Self.englishScanLengths[Int(first - 97) * 26 + Int(second - 97)]
                 } else {
-                    englishMaxLength = 1
+                    englishLengths = 0
                 }
-                for j in i..<min(n, i + max(userMaxLength, englishMaxLength)) {
-                    guard keys[j].isASCII && keys[j].isLetter else { break }
-                    key.append(keys[j])
-                    if let word = Self.englishWords[key],
-                       !Self.productKeys.contains(key) || (raw[i...j].elementsEqual(key)
-                           && productBoundary(keys, at: j + 1)) {
+                var lengths = englishLengths | (UInt32.max >> (32 - userMaxLength))
+                var checkedEnd = i
+                while lengths != 0 {
+                    let length = lengths.trailingZeroBitCount + 1
+                    let end = i + length
+                    guard end <= n else { break }
+                    if !lowercaseLetters {
+                        guard keys[checkedEnd..<end].allSatisfy({ $0.isASCII && $0.isLetter }) else { break }
+                        checkedEnd = end
+                    }
+                    let bit: UInt32 = 1 << (length - 1)
+                    lengths ^= bit
+                    let key = lowercaseLetters
+                        ? String(decoding: bytes.dropFirst(i).prefix(length), as: UTF8.self)
+                        : String(keys[i..<end])
+                    if englishLengths & bit != 0, let word = Self.englishWords[key],
+                       !Self.productKeys.contains(key) || (raw[i..<end].elementsEqual(key)
+                           && productBoundary(keys, at: end)) {
                         let uppercase = raw[i].isUppercase
-                        let end = j + 1
                         if uppercase || (!Self.romajiEnglish.whole.contains(key)
                             && !Self.continuesKana(key, at: i, end: end, in: keys))
                             || (i == 0 && end < n && key == "rake"
@@ -823,17 +834,17 @@ public struct Engine: Converter {
                             addLanguageCue(word.text, endingAt: end, in: keys)
                         }
                     }
-                    if let correction = Self.corrections[key] {
+                    if englishLengths & bit != 0, let correction = Self.corrections[key] {
                         if let dictionary, correction.text.first?.isASCII == false,
                            let exact = words(reading(key), in: dictionary).words.min(by: { $0.cost < $1.cost }),
                            exact.text.unicodeScalars.contains(where: { $0.properties.isIdeographic }) {
-                            add(j + 1, Word(text: correction.text, cost: max(correction.cost, exact.cost + 100),
-                                            left: exact.left, right: exact.right))
+                            add(end, Word(text: correction.text, cost: max(correction.cost, exact.cost + 100),
+                                          left: exact.left, right: exact.right))
                         } else {
-                            add(j + 1, correction)
+                            add(end, correction)
                         }
                     }
-                    if j - i < userMaxLength { addUserWords(key, endingAt: j + 1) }
+                    if length <= userMaxLength { addUserWords(key, endingAt: end) }
                 }
             }
             var kana = ""
@@ -1352,14 +1363,15 @@ public struct Engine: Converter {
         word.indices.dropFirst().map { String(word[..<$0]) }
     })
 
-    private static let englishScanLengths: [UInt16: Int] = {
-        var lengths: [UInt16: Int] = [:]
+    private static let englishScanLengths: [UInt32] = {
+        var lengths = [UInt32](repeating: 0, count: 26 * 26)
         for words in [englishWords.keys, corrections.keys] {
             for word in words {
                 var bytes = word.utf8.makeIterator()
-                guard let first = bytes.next(), let second = bytes.next() else { continue }
-                let prefix = UInt16(first) << 8 | UInt16(second)
-                lengths[prefix] = max(lengths[prefix, default: 1], min(32, word.count))
+                guard let first = bytes.next(), (97...122).contains(first),
+                      let second = bytes.next(), (97...122).contains(second) else { continue }
+                let prefix = Int(first - 97) * 26 + Int(second - 97)
+                lengths[prefix] |= 1 << (min(32, word.count) - 1)
             }
         }
         return lengths
