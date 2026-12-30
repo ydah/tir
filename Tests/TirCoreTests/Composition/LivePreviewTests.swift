@@ -305,3 +305,46 @@ func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
         #expect(session.handle(.enter) == expected, "\(input)")
     }
 }
+
+@Test(arguments: [false, true])
+func livePreviewKeepsTwoPartsOfAnUnfinishedWordEditable(idleSearch: Bool) throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try """
+    つなみ\t0\t0\t100\t津波
+    つなみけいほう\t0\t0\t100\t津波警報
+    けい\t0\t0\t100\t系
+    ほ\t0\t0\t100\t歩
+    けいほう\t0\t0\t100\t警報
+    けいほう\t0\t0\t200\t刑法
+    の\t0\t0\t100\tの
+    じゅ\t0\t0\t100\t樹
+    ぎょ\t0\t0\t100\t魚
+    じゅぎょう\t0\t0\t100\t授業
+    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+
+    for (input, expected) in [
+        ("けいほうのじゅぎょう", "刑法の授業"),
+        ("keihounojugyou", "刑法の授業"),
+        ("ケイホウノジュギョウ", "刑法の授業"),
+        ("つなみけいほうのじゅぎょう", "津波警報の授業"),
+    ] {
+        #expect(engine.candidates(input).first?.text == expected, "\(input)")
+        var session = Composition(engine: engine, live: true)
+        for key in input.dropLast() {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked.hasSuffix("警報の樹魚"), "\(input)")
+        #expect(session.handle(.text(String(try #require(input.last)))) == "")
+        if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        #expect(session.raw == input)
+        #expect(session.marked == expected, "\(input)")
+        #expect(session.handle(.enter) == expected, "\(input)")
+    }
+}
