@@ -64,7 +64,8 @@ func keepsFunctionCallsLiteral(eager: Bool, idleSearch: Bool) throws {
     """, userWords: "githubactions\t登録語\n")
     #expect(engine.candidates("githubactions").first?.text == "登録語")
     for raw in ["hello()", "hello(key)", "app.status(key)", "AWSwotsukau.yomu()", "githubactionswotsukau()",
-                "User-ID(x)", "read-me(a)", "user_id(123)", "get2(key)", "next.js()", "fetchData(key)"] {
+                "User-ID(x)", "read-me(a)", "user_id(123)", "get2(key)", "next.js()", "fetchData(key)",
+                #"print("hello")"#, #"print(")x(")"#, #"print("a\"b")"#, "source.get(2).toString()", "x.map(f).join()"] {
         let candidates = engine.candidates(raw)
         #expect(candidates.first?.text == raw, Comment(rawValue: raw))
         #expect(candidates.first?.segments.map(\.raw) == [raw], Comment(rawValue: raw))
@@ -100,6 +101,32 @@ func keepsFunctionCallsLiteral(eager: Bool, idleSearch: Bool) throws {
         #expect(engine.candidates(raw).first?.text == expected, Comment(rawValue: raw))
         var session = Composition(engine: engine, live: true, autoCommit: true)
         let committed = raw.reduce(into: "") { $0 += session.handle(.text(String($1))) ?? "" }
+        #expect(committed + session.marked == expected, Comment(rawValue: raw))
+        #expect(committed + (session.handle(.enter) ?? "") == expected, Comment(rawValue: raw))
+    }
+}
+
+@Test(arguments: [false, true])
+func convertsFollowingParticlesAfterQuotedAndChainedCalls(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    """)
+    for call in [#"print("(")"#, #"print(")")"#, #"print("a(c)b")"#, #"print("a\")(b")"#,
+                 "print('(')", #"print("日本語")"#, #"app.read("hello").value()"#,
+                 #"load(config.get(")")).read()"#, "print(1).toString()"] {
+        let raw = call + "woyomu"
+        let expected = call + "を読む"
+        #expect(engine.reading(raw) == call + "をよむ", Comment(rawValue: raw))
+        let best = engine.candidates(raw).first
+        #expect(best?.segments.first?.raw == call, Comment(rawValue: raw))
+        #expect(best?.text == expected, Comment(rawValue: raw))
+        var session = Composition(engine: engine, live: true)
+        var committed = ""
+        for key in raw {
+            committed += session.handle(.text(String(key))) ?? ""
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
         #expect(committed + session.marked == expected, Comment(rawValue: raw))
         #expect(committed + (session.handle(.enter) ?? "") == expected, Comment(rawValue: raw))
     }
