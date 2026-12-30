@@ -364,11 +364,16 @@ import TirCore
         ("amewofuru", "雨をフル"),
         ("amegakousha", "雨が後者"),
         ("jikonogennin", "事故の原因"),
+        ("jikonogennin?", "事故の原因?"),
+        ("jikonogennin！", "事故の原因！"),
         ("jikonogen'in", "事故の原因"),
         ("jikonogen'nin", "事故の現任"),
+        ("jikonogen'nin?", "事故の現任?"),
         ("じこのげんにん", "事故の現任"),
         ("jikonogenninsha", "事故の現任者"),
+        ("jikonogenninsha!", "事故の現任者!"),
         ("gennin", "現任"),
+        ("gennin!", "現任!"),
     ] {
         let choices = engine.candidates(input)
         #expect(choices.first?.text == expected)
@@ -379,10 +384,13 @@ import TirCore
     #expect(engine.candidates("jikonogennin").contains { $0.text == "事故の現任" })
     for (input, context, expected) in [
         ("gennin", "車が起こした事故の", "原因"),
+        ("gennin!", "車が起こした事故の", "原因!"),
+        ("gennin？", "事故の", "原因？"),
         ("gennin", "事故で", "現任"),
         ("gennin", "無事故の", "現任"),
         ("gennin", "事故の\n", "現任"),
         ("gen'nin", "事故の", "現任"),
+        ("gen'nin!", "事故の", "現任!"),
         ("げんにん", "事故の", "現任"),
         ("genninsha", "事故の", "現任者"),
     ] {
@@ -398,6 +406,7 @@ import TirCore
     #expect(customized.candidates("kijiwonoseru").first?.text == "記事を乗せる")
     #expect(customized.candidates("jikonogennin").first?.text == "事故の厳任")
     #expect(customized.candidates("gennin", context: "事故の").first?.text == "厳任")
+    #expect(customized.candidates("gennin?", context: "事故の").first?.text == "厳任?")
 
     try "じこ\t自己\n".write(to: user, atomically: true, encoding: .utf8)
     let customNoun = try Engine(dictionary: file, userDictionary: user)
@@ -428,17 +437,23 @@ import TirCore
 
     for (input, expected) in [
         ("rubynokoudo", "Rubyのコード"),
+        ("rubynokoudo!", "Rubyのコード!"),
         ("JavaScriptnokoudowokaku", "JavaScriptのコードを書く"),
         ("pythonnokoudo", "Pythonのコード"),
         ("swiftnokata", "Swiftの型"),
+        ("swiftnokata?", "Swiftの型?"),
+        ("swiftnokata？", "Swiftの型？"),
         ("rubynokoudonakinou", "Rubyの高度な機能"),
         ("swiftnokatachi", "Swiftの形"),
+        ("swiftnokatachi!", "Swiftの形!"),
         ("swiftnokatagaki", "Swiftの肩書き"),
         ("rubyのこうど", "Rubyの高度"),
         ("swiftのかた", "Swiftの方"),
         ("gitnokoudo", "gitの高度"),
         ("koudo", "高度"),
+        ("koudo!", "高度!"),
         ("kata", "方"),
+        ("kata?", "方?"),
         ("swift_nokata", "swift_nokata"),
     ] {
         let choices = engine.candidates(input)
@@ -453,6 +468,7 @@ import TirCore
     try "かた\t肩\nこうど\t硬度\n".write(to: user, atomically: true, encoding: .utf8)
     let customized = try Engine(dictionary: file, userDictionary: user)
     #expect(customized.candidates("swiftnokata").first?.text == "Swiftの肩")
+    #expect(customized.candidates("swiftnokata?").first?.text == "Swiftの肩?")
     #expect(customized.candidates("rubynokoudo").first?.text == "Rubyの硬度")
 }
 

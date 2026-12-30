@@ -53,6 +53,7 @@ import TirCore
         ("NotJavaで", "kaku", "各"), ("_Goで", "kaku", "各"),
         ("Swiftの", "kaku", "各"), ("自宅で", "kaku", "各"),
         ("Swiftの", "kata", "型"), ("JavaScriptの", "kata", "型"), ("Rubyの", "koudo", "コード"),
+        ("Swiftの", "kata?!", "型?!"), ("Rubyの", "koudo!", "コード!"),
         ("Swiftの", "katachi", "形"), ("Rubyの", "koudoku", "購読"), ("Rubyの", "こうど", "高度"),
         ("Hugoの", "kata", "方"), ("NotJavaの", "koudo", "高度"), ("Rubyで", "koudo", "高度"),
         ("Markdownの", "kata", "方"), ("HTMLの", "koudo", "高度"), ("CSSの", "koudo", "高度"),
@@ -89,4 +90,8 @@ import TirCore
     learned.preferences = ["kata": ["方": 800]]
     learned.handle(.text("kata"))
     #expect(learned.handle(.enter) == "方")
+
+    learned.context = "Swiftの"
+    learned.handle(.text("kata?"))
+    #expect(learned.handle(.enter) == "方?")
 }
