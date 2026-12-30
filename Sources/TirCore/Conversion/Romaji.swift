@@ -75,6 +75,12 @@ struct Romaji: Sendable {
         return Romaji(tsv: rows)
     }()
 
+    func startsWithSymbolShortcut(_ keys: [Character]) -> Bool {
+        let shortcut = Self.standard.step(keys, at: 0, final: true)
+        return shortcut.1 == 2 && shortcut.0.first?.isLetter == false
+            && step(keys, at: 0, final: true) == shortcut
+    }
+
     func step(_ keys: [Character], at i: Int, final: Bool) -> (String, Int) {
         let c = keys[i]
         guard let byte = c.asciiValue else { return (String(c), 1) }

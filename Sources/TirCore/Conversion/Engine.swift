@@ -39,13 +39,17 @@ public struct Engine: Converter {
 
     public func reading(_ input: String, final: Bool = true) -> String {
         let original = Array(input)
-        return reading(original, keys: normalized(input, characters: original), final: final)
+        let keys = normalized(input, characters: original)
+        if let identifier = shortcutIdentifier(in: original, keys: keys) {
+            return String(original[identifier]) + reading(original, keys: keys, final: final, startingAt: identifier.upperBound)
+        }
+        return reading(original, keys: keys, final: final)
     }
 
-    private func reading(_ original: [Character], keys: [Character], final: Bool = true,
+    private func reading(_ original: [Character], keys: [Character], final: Bool = true, startingAt: Int = 0,
                          onSeparatedGlide: (Int) -> Void = { _ in }) -> String {
         var result = ""
-        var i = 0
+        var i = startingAt
         while i < keys.count {
             let (kana, count) = romaji.step(keys, at: i, final: final)
             if count == 1, original[i] != keys[i], keys[i].isASCII, kana == String(keys[i]) {
@@ -113,8 +117,10 @@ public struct Engine: Converter {
 
     func registeredWords(for input: String) -> [String] {
         guard hasUserEntries else { return [] }
-        let keys = normalized(input, characters: Array(input))
+        let original = Array(input)
+        let keys = normalized(input, characters: original)
         let literal = String(keys)
+        if shortcutIdentifier(in: original, keys: keys) != nil { return user[literal, default: []] }
         let kana = reading(keys, keys: keys)
         return literal == kana ? user[literal, default: []] : user[literal, default: []] + user[kana, default: []]
     }
@@ -392,6 +398,26 @@ public struct Engine: Converter {
             }
         }
         return nil
+    }
+
+    private func shortcutIdentifier(in raw: [Character], keys: [Character]) -> Range<Int>? {
+        guard keys.first == "z", (2...Self.conversionLimit).contains(keys.count),
+              romaji.startsWithSymbolShortcut(keys) else { return nil }
+        let uppercase = raw[0] != keys[0] || raw[1] != keys[1]
+        if raw.count == 2 { return uppercase ? 0..<2 : nil }
+        guard "hjkl-".contains(keys[1]), !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
+        let end = raw.prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }).count
+        guard end > 2, uppercase || raw[2..<end].contains(where: { $0.isUppercase || $0 == "_" })
+                || reading(raw, keys: keys, startingAt: 2).contains(where: { $0.isASCII && $0.isLetter }) else { return nil }
+        if hasUserEntries, user[String(keys)] != nil { return 0..<raw.count }
+        for split in 3..<min(raw.count, end + 1) {
+            let (next, _) = romaji.step(keys, at: split, final: true)
+            if Self.japaneseParticles.contains(where: { $0.hasPrefix(next) }),
+               let body = particleBody(raw[split...]), body.first?.isASCII == false {
+                return 0..<split
+            }
+        }
+        return 0..<end
     }
 
     private func identifier(in raw: [Character], keys: [Character], mixedCase: Bool) -> Range<Int>? {
@@ -788,7 +814,9 @@ public struct Engine: Converter {
         let n = raw.count
         let bias = min(max(-5000, englishBias), 5000)
         let mixedCase = !lowercaseLetters && zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
-        let identifier = lowercaseLetters || n > Self.conversionLimit ? nil : identifier(in: raw, keys: keys, mixedCase: mixedCase)
+        let shortcutIdentifier = shortcutIdentifier(in: raw, keys: keys)
+        let identifier = shortcutIdentifier
+            ?? (lowercaseLetters || n > Self.conversionLimit ? nil : identifier(in: raw, keys: keys, mixedCase: mixedCase))
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         let uppercasePunctuation = n == 2 && raw[0] == "Z" && ".,".contains(raw[1])
         let symbolSlash = input == "z/" && hasRomajiPair("z", "/")
@@ -863,6 +891,7 @@ public struct Engine: Converter {
             if let identifier, identifier.contains(i) {
                 if i == identifier.lowerBound {
                     let word = String(raw[identifier])
+                    if shortcutIdentifier != nil { addUserWords(String(keys[identifier]), endingAt: identifier.upperBound) }
                     add(identifier.upperBound, Word(text: word, cost: 0))
                     addLanguageCue(word, endingAt: identifier.upperBound, in: keys)
                 }
