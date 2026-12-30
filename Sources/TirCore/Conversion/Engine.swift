@@ -737,7 +737,7 @@ public struct Engine: Converter {
                   !(suffix.starts(with: "mo") && Self.isParticle(String(continuation))) else { return nil }
             if continuation.count > 1 {
                 let word = String(suffix).trimmingCharacters(in: .punctuationCharacters)
-                if word == "noon" || Self.englishWords[word] != nil { return nil }
+                if word == "noon" || Self.isPreviewEnglishWord(word[...]) { return nil }
             }
         }
         return 0..<time.end
