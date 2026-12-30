@@ -29,6 +29,24 @@ import TirCore
     じしん	0	0	500	地震
     が	0	0	300	が
     ある	0	0	300	ある
+    かぜ	0	0	300	風
+    かぜ	0	0	500	風邪
+    すぐ	0	0	300	すぐ
+    はやく	0	0	300	早く
+    なおす	0	0	300	直す
+    なおす	0	0	500	治す
+    なおし	0	0	300	直し
+    なおし	0	0	500	治し
+    たい	0	0	300	たい
+    かみ	0	0	300	神
+    かみ	0	0	500	髪
+    すこし	0	0	300	少し
+    きる	0	0	300	切る
+    み	0	0	300	見
+    じ	0	0	300	時
+    みじか	0	0	300	身近
+    みじかく	0	0	300	短く
+    きった	0	0	300	切った
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     try Engine.buildDictionary(from: root, to: file)
@@ -53,6 +71,26 @@ import TirCore
         let candidate = engine.candidates(input, context: context).first
         #expect(candidate?.text == expected)
         #expect(candidate?.segments.map(\.raw).joined() == input)
+    }
+
+    for (input, expected) in [
+        ("kazewosugunaosu", "風邪をすぐ治す"),
+        ("kazewohayakunaoshitai", "風邪を早く治したい"),
+        ("kamiwosukoshikiru", "髪を少し切る"),
+        ("kamiwomijikakukitta", "髪を短く切った"),
+    ] {
+        #expect(engine.candidates(input).first?.text == expected)
+        for idle in [false, true] {
+            var session = Composition(engine: engine, live: true)
+            for key in input {
+                session.handle(.text(String(key)))
+                if idle {
+                    session.offer(engine.candidates(session.raw), generation: session.generation)
+                }
+            }
+            #expect(session.marked == expected)
+            #expect(session.handle(.enter) == expected)
+        }
     }
 
     let user = root.appending(path: "user.tsv")
