@@ -482,8 +482,15 @@ public struct Composition: Sendable {
             let ranked = prioritize(preview, for: raw)
             if !rerankingPreview {
                 let current = marked
-                if ranked[0].text != current, prioritize(valid, for: raw)[0].text == current { return }
-                if !ranked[0].segments.elementsEqual(segments, by: { $0.raw == $1.raw }) {
+                let offered = ranked[0]
+                if offered.text != current, prioritize(valid, for: raw)[0].text == current { return }
+                if !offered.segments.elementsEqual(segments, by: { $0.raw == $1.raw }) {
+                    if preferences.isEmpty, corrections.isEmpty, !engine.hasUserEntries,
+                       offered.text != current, offered.segments.count == segments.count,
+                       let (before, after) = zip(segments, offered.segments).first(where: { $0.raw != $1.raw }),
+                       before.raw.hasPrefix(after.raw),
+                       before.text.unicodeScalars.filter(\.properties.isIdeographic).count > 1,
+                       ranked.contains(where: { $0.text == current }) { return }
                     deferred?.changedBoundaries = true
                 }
             }
