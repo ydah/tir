@@ -272,3 +272,33 @@ func liveChoicesKeepEnglishPunctuationUnlessAnExplicitChoiceWins(
         #expect(session.choices.first == expected)
     }
 }
+
+@Test(arguments: [".", "。"], [false, true])
+func liveConversionStartsAfterAFullStop(punctuation: String, eager: Bool) throws {
+    let engine = try previewEngine("""
+    ほん\t0\t0\t100\t本
+    。\t0\t2\t100\t。
+    たい\t0\t0\t700\tタイ
+    たいしょう\t1\t0\t200\t対象
+    しょう\t0\t1\t100\t小
+    しょうねん\t0\t1\t100\t少年
+    ねん\t0\t0\t300\t年
+    ねんれい\t1\t0\t100\t年齢
+    れ\t2\t0\t100\tれ
+    """, connections: "3\n0\n0\n100\n500\n3000\n0\n0\n400\n0\n")
+    for idleSearch in [false, true] {
+        var session = Composition(engine: engine, live: true, autoCommit: false, eagerPreviewCandidates: eager)
+        for key in "hon\(punctuation)taishounenrei\(punctuation)" {
+            session.handle(.text(String(key)))
+            if idleSearch {
+                session.offer(engine.candidates(session.raw, limit: Composition.searchLimit), generation: session.generation)
+            }
+        }
+        #expect(session.marked == "本。対象年齢。")
+        #expect(session.candidates.first?.text == session.marked)
+        var direct = session
+        #expect(direct.handle(.enter) == "本。対象年齢。")
+        #expect(session.handle(.space) == "")
+        #expect(session.choices.first == "本。対象年齢。")
+    }
+}
