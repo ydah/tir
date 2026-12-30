@@ -2157,6 +2157,7 @@ public struct Engine: Converter {
         しごと 仕事
         がっこう 学校
         かいしゃ 会社
+        かいぎ 会議
         せかい 世界
         わたし 私
         ぼく 僕
@@ -2180,6 +2181,8 @@ public struct Engine: Converter {
         つかう 使う
         いく 行く
         いきます 行きます
+        あつまる 集まる
+        なおす 直す 治す
         たべる 食べる
         たべた 食べた
         する する
