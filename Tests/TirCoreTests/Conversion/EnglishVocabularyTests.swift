@@ -89,14 +89,62 @@ func capitalizedProductsInConsecutiveSentences(period: String, eager: Bool) {
     #expect(session.handle(.enter) == input)
 }
 
+@Test(arguments: [
+    ("kyouhaGitHubActionswotsukau.ReactNativewotsukau.", "今日はGitHub Actionsを使う。React Nativeを使う。"),
+    ("AWSwotsukau.ReactNativewotsukau.", "AWSを使う。React Nativeを使う。"),
+    ("IMEwotsukau.GitHubActionswotsukau.", "IMEを使う。GitHub Actionsを使う。"),
+    ("IMEwotsukau。GitHubActionswotsukau。", "IMEを使う。GitHub Actionsを使う。"),
+], [false, true])
+func productSentencesKeepJapanesePrefixesAndAcronyms(sample: (String, String), eager: Bool) {
+    let (keys, expected) = sample
+    let engine = Engine()
+    #expect(engine.candidates(keys).first?.text == expected)
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    for key in keys { #expect(session.handle(.text(String(key))) == "") }
+    var direct = session
+    #expect(direct.handle(.enter) == expected)
+    #expect(session.handle(.space) == "")
+    #expect(session.handle(.enter) == expected)
+}
+
+@Test(arguments: [".", "。"])
+func pastProductSentenceKeepsYesterdayReading(period: String) throws {
+    let engine = try previewEngine("""
+    きのう	0	0	300	機能
+    きのう	0	0	500	昨日
+    きょう	0	0	300	今日
+    は	0	0	100	は
+    を	0	0	100	を
+    つかった	0	0	300	使った
+    つかう	0	0	300	使う
+    やすみ	0	0	300	休み
+    だった	0	0	100	だった
+    """)
+    let normal = "kinouhayasumidatta" + period + "kyouhatsukau" + period
+    #expect(engine.candidates(normal).first?.text == "昨日は休みだった。今日は使う。")
+
+    let keys = "kinouhaGitHubActionswotsukatta" + period + "ReactNativewotsukau" + period
+    let expected = "昨日はGitHub Actionsを使った。React Nativeを使う。"
+    #expect(engine.candidates(keys).first?.text == expected)
+    var session = Composition(engine: engine, live: true)
+    for key in keys { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.handle(.enter) == expected)
+}
+
 @Test(arguments: ["GitHubActionswotsukau()", "GitHubActionswotsukau.yml", "GitLabnotion",
                   "GitHubActionswotsukau.ReactNativewotsukau.yml",
-                  "GitHubActionswotsukau.ReactNativewotsukau()"])
+                  "GitHubActionswotsukau.ReactNativewotsukau()",
+                  "ReactNativewotsukau.yomu()", "ReactNativewoyomu.zip", "ReactNativewoyomu.vue",
+                  "ReactNativewoyomu.exe", "ReactNativewoyomu.tar.gz", "ReactNativewoyomu.bak"])
 func capitalizedProductsKeepCodeWhileTyping(keys: String) {
-    var session = Composition(engine: Engine(), live: true)
+    let engine = Engine()
+    #expect(engine.candidates(keys).first?.text == keys)
+    var session = Composition(engine: engine, live: true)
     for key in keys { session.handle(.text(String(key))) }
     #expect(session.marked == keys)
-    #expect(session.handle(.enter) == keys)
+    var direct = session
+    #expect(direct.handle(.enter) == keys)
+    #expect(session.handle(.space) == keys + " ")
 }
 
 @Test func capitalizedProductsKeepLiteralChoices() {
