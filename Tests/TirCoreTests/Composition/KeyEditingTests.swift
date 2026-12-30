@@ -190,11 +190,20 @@ func symbolShortcutsUseNormalConversion(live: Bool, example: (keys: String, symb
     }
 }
 
-@Test(arguments: [false, true]) func symbolPunctuationAfterJapanese(live: Bool) throws {
+@Test(arguments: [false, true], [false, true])
+func symbolPunctuationAfterJapanese(live: Bool, eager: Bool) throws {
     let engine = try previewEngine("""
     きょう	0	0	100	今日
     は	0	0	100	は
     にほんご	0	0	100	日本語
+    ほん	0	0	100	本
+    を	0	0	100	を
+    えき	0	0	100	駅
+    で	0	0	100	で
+    はい	0	0	100	はい
+    いいえ	0	0	100	いいえ
+    まあ	0	0	100	まあ
+    か	0	0	100	か
     ありがとう	0	0	100	ありがとう
     こんにちは	0	0	100	こんにちは
     """)
@@ -202,8 +211,14 @@ func symbolShortcutsUseNormalConversion(live: Bool, example: (keys: String, symb
                              ("kyouhaz.", live ? "今日は…" : "きょうは…"),
                              ("nihongoz,", live ? "日本語‥" : "にほんご‥"),
                              ("arigatouz.", "ありがとう…"),
-                             ("konnichihaz,", "こんにちは‥")] {
-        var session = Composition(engine: engine, live: live)
+                             ("konnichihaz,", "こんにちは‥"),
+                             ("honwoz.", live ? "本を…" : "ほんを…"),
+                             ("kyouhaekidez,", live ? "今日は駅で‥" : "きょうはえきで‥"),
+                             ("haiz.", "はい…"),
+                             ("iiez,", "いいえ‥"),
+                             ("maaz,", "まあ‥"),
+                             ("kaz.", "かz.")] {
+        var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: eager)
         for key in keys { session.handle(.text(String(key))) }
         #expect(session.marked == expected)
         var literal = session
