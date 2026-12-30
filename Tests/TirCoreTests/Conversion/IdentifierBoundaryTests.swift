@@ -56,6 +56,56 @@ import TirCore
 }
 
 @Test(arguments: [false, true], [false, true])
+func keepsFunctionCallsLiteral(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    つかう\t0\t0\t100\t使う
+    """, userWords: "githubactions\t登録語\n")
+    #expect(engine.candidates("githubactions").first?.text == "登録語")
+    for raw in ["hello()", "hello(key)", "app.status(key)", "AWSwotsukau.yomu()", "githubactionswotsukau()",
+                "User-ID(x)", "read-me(a)", "user_id(123)", "get2(key)", "next.js()", "fetchData(key)"] {
+        let candidates = engine.candidates(raw)
+        #expect(candidates.first?.text == raw, Comment(rawValue: raw))
+        #expect(candidates.first?.segments.map(\.raw) == [raw], Comment(rawValue: raw))
+        for live in [false, true] {
+            var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: eager)
+            var committed = ""
+            for key in raw {
+                committed += session.handle(.text(String(key))) ?? ""
+                if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+            }
+            #expect(committed + session.marked == raw, Comment(rawValue: raw))
+            var entered = session
+            #expect(committed + (entered.handle(.enter) ?? "") == raw, Comment(rawValue: raw))
+            #expect(committed + (session.handle(.space) ?? "") == raw + " ", Comment(rawValue: raw))
+        }
+    }
+}
+
+@Test func convertsJapaneseAroundParentheses() throws {
+    let engine = try previewEngine("""
+    かお\t0\t0\t100\t顔
+    かっこ\t0\t0\t100\tカッコ
+    こんにちは\t0\t0\t100\tこんにちは
+    ほん\t0\t0\t100\t本
+    を\t0\t0\t100\tを
+    よんだ\t0\t0\t100\t読んだ
+    あした\t0\t0\t100\t明日
+    """)
+    for (raw, expected) in [("kao(kakko)", "顔(カッコ)"), ("konnichiha(hello)", "こんにちは(Hello)"),
+                            ("konnichiha(こんにちは)", "こんにちは(こんにちは)"),
+                            ("honwoyonda.(ashita)", "本を読んだ。(明日)"),
+                            ("hello()woyonda", "hello()を読んだ"), ("app.status(key)をyonda", "app.status(key)を読んだ")] {
+        #expect(engine.candidates(raw).first?.text == expected, Comment(rawValue: raw))
+        var session = Composition(engine: engine, live: true, autoCommit: true)
+        let committed = raw.reduce(into: "") { $0 += session.handle(.text(String($1))) ?? "" }
+        #expect(committed + session.marked == expected, Comment(rawValue: raw))
+        #expect(committed + (session.handle(.enter) ?? "") == expected, Comment(rawValue: raw))
+    }
+}
+
+@Test(arguments: [false, true], [false, true])
 func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Bool) throws {
     let engine = try previewEngine("""
     ほん\t0\t0\t100\t本
