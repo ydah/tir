@@ -162,24 +162,41 @@ import TirCore
     こうつうきかん	0	0	900	交通機関
     だっ	2	2	150	だっ
     た	0	0	150	た
+    か	0	0	150	か
+    かな	0	0	150	かな
+    かも	0	0	150	かも
+    から	0	0	150	から
+    の	0	0	150	の
+    のに	0	0	150	のに
+    のでしょう	0	0	150	のでしょう
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "3\n0\n400\n0\n400\n0\n1100\n0\n0\n0\n"
         .write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     try Engine.buildDictionary(from: root, to: file)
     let engine = try Engine(dictionary: file, userDictionary: nil)
-    for input in ["kikandatta", "きかんだった"] {
-        #expect(engine.candidates(input).first?.text == "期間だった")
+    for (input, suffix) in [
+        ("kikandatta", "だった"), ("きかんだった", "だった"),
+        ("kikandattaka", "だったか"), ("きかんだったかな", "だったかな"),
+        ("kikandattakamo", "だったかも"), ("kikandattakara", "だったから"),
+        ("kikandattano", "だったの"), ("きかんだったのに", "だったのに"),
+        ("kikandattanodeshou", "だったのでしょう"),
+    ] {
+        let expected = "機関" + suffix
+        #expect(engine.candidates(input).first?.text == "期間" + suffix)
         let choices = engine.candidates(input, context: "交通")
-        #expect(choices.first?.text == "機関だった")
+        #expect(choices.first?.text == expected)
         #expect(engine.candidates(input, context: "交通", limit: 1) == Array(choices.prefix(1)))
         for eager in [false, true] {
             var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
             session.context = "交通"
             for key in input { session.handle(.text(String(key))) }
-            #expect(session.marked == "機関だった")
+            #expect(session.marked == expected)
             #expect(session.candidates == choices)
-            #expect(session.handle(.enter) == "機関だった")
+            #expect(session.handle(.enter) == expected)
         }
+    }
+    for input in ["kikandattanso", "kikandattai"] {
+        #expect(engine.candidates(input, context: "交通") == engine.candidates(input))
     }
 }
 
