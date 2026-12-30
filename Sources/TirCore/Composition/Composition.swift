@@ -963,22 +963,31 @@ public struct Composition: Sendable {
 
     private func calendarChoices(for reading: String) -> [String] {
         let exact = Self.calendarChoices(reading)
-        guard exact.isEmpty, reading.contains("じ"), let first = paths.first else { return exact }
+        guard exact.isEmpty, raw.count <= Engine.conversionLimit, reading.contains("じ"), let first = paths.first,
+              !raw.reversed().drop(while: { ".,。、！？!?".contains($0) }).contains(".") else { return exact }
         func clocks(_ kana: String) -> [String] {
-            guard let match = kana.wholeMatch(of: /(.+(?:じ|はん|[ふぷ]ん))((?:に(?!ふん|じゅ)|から|まで|です).*|[。、！？!?]+)/) else {
-                return kana == reading ? [] : Self.clockChoices(kana)
-            }
-            let tail = match.2
-            let times = Self.clockChoices(String(match.1))
-            guard !times.isEmpty, tail.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return [] }
-            if first.text == reading { return times.map { $0 + tail } }
-            let parts = first.segments
-            for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
-                let suffix = parts[i...]
-                if engine.reading(suffix.map(\.raw).joined()) == tail {
-                    let text = suffix.map(\.text).joined()
-                    return times.map { $0 + text }
+            for marker in kana.matches(of: /じ|はん|[ふぷ]ん/).reversed() {
+                let end = marker.range.upperBound
+                let times = Self.clockChoices(String(kana[..<end]))
+                guard !times.isEmpty else { continue }
+                let tail = kana[end...]
+                if tail.isEmpty { return times }
+                let particle = [tail.prefix(2), tail.prefix(1)].first { Engine.isParticle(String($0)) }
+                let followsParticle = particle.map { tail.dropFirst($0.count).first != "ー" } ?? false
+                guard followsParticle || tail.wholeMatch(of: /[。、！？!?]+/) != nil,
+                      tail.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return [] }
+                if let duration = tail.prefixMatch(of: /(.+?)っ?[ふぷ]んかん/),
+                   Engine.dateNumbers[String(duration.1)] != nil { return [] }
+                if first.text == reading { return times.map { $0 + tail } }
+                let parts = first.segments
+                for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
+                    let suffix = parts[i...]
+                    if engine.reading(suffix.map(\.raw).joined()) == tail {
+                        let text = suffix.map(\.text).joined()
+                        return times.map { $0 + text }
+                    }
                 }
+                return []
             }
             return []
         }
