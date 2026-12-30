@@ -907,9 +907,7 @@ public struct Engine: Converter {
         }
         guard words.count > 1, (6...24).contains(kana.utf8.count),
               kana.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
-              end == keys.count || "はがをにでのともへ。！？、!?".contains(romaji.step(keys, at: end, final: true).0)
-                  || (keys.count - end <= 3 && keys[end...].allSatisfy(\.isASCII) && romaji.prefixes.contains(String(keys[end...])))
-        else { return nil }
+              compoundBoundary(after: end, in: keys) else { return nil }
         let tail = context.unicodeScalars.suffix(2)
         guard tail.count == 2, tail.allSatisfy(\.properties.isIdeographic),
               let start = tail.startIndex.samePosition(in: context),
@@ -935,6 +933,27 @@ public struct Engine: Converter {
                   let best = words.lazy.map(costs.standalone).min(), continuation <= best,
                   let target = cost(words, match) else { return nil }
             return (match, min(3600, target - best + 500))
+        }
+    }
+
+    private func compoundBoundary(after end: Int, in keys: [Character]) -> Bool {
+        if end == keys.count { return true }
+        let punctuation = "。！？、!?"
+        let (next, length) = romaji.step(keys, at: end, final: true)
+        if "はがをにでのともへ".contains(next) || punctuation.contains(next) { return true }
+        if keys.count - end <= 3, keys[end...].allSatisfy(\.isASCII),
+           romaji.prefixes.contains(String(keys[end...])) { return true }
+
+        let tails: [Substring] = switch next {
+        case "だ": ["", "が", "から", "け", "けど", "し", "った", "ったので", "ったら", "と", "ね", "よ", "ろ", "ろう"]
+        case "か": ["ら"]
+        case "ま": ["で"]
+        case "な": ["ら", "らば"]
+        default: []
+        }
+        return tails.contains { tail in
+            guard let following = consumeKana(tail, in: keys, at: end + length) else { return false }
+            return following == keys.count || punctuation.contains(romaji.step(keys, at: following, final: true).0)
         }
     }
 
