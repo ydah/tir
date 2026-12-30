@@ -41,6 +41,24 @@ struct Usage {
         (1...word.count).map { String(word.suffix($0)) }
     })
 
+    static func hasPendingRightClue(_ following: Substring, particle: Character, choices: [Usage]) -> Bool {
+        func matchesPrefix(_ tail: Substring) -> Bool {
+            choices.contains { choice in
+                choice.right[particle]?.contains { $0.dropFirst().hasPrefix(tail) } == true
+            }
+        }
+
+        if matchesPrefix(following) || modifierPrefixes.contains(String(following)) { return true }
+        var modifier = ""
+        var afterModifier: String.Index?
+        for index in following.indices {
+            modifier.append(following[index])
+            guard modifierPrefixes.contains(modifier) else { break }
+            if modifiers.contains(modifier) { afterModifier = following.index(after: index) }
+        }
+        return afterModifier.map { matchesPrefix(following[$0...]) } == true
+    }
+
     static func beforeModifier(_ prefix: String) -> Substring? {
         guard let preceding = removingModifier(from: prefix[...]), removingModifier(from: preceding) == nil else { return nil }
         return preceding

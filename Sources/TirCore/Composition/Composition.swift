@@ -137,6 +137,18 @@ public struct Composition: Sendable {
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
         }
+        if word + 1 < boundary, parts[word + 1].text.count == 1,
+           let particle = parts[word + 1].text.first, Usage.modifierParticles.contains(particle),
+           let choices = Usage.byReading[engine.reading(parts[word].raw)]?.filter({
+               $0.right[particle] != nil && $0.text != parts[word].text
+           }), !choices.isEmpty {
+            let tail = engine.reading(parts[(word + 2)...].map(\.raw).joined(), final: false)
+            let remainder = tail.reversed().prefix { $0.isASCII && $0.isLetter }
+            if remainder.isEmpty || engine.isIncompleteMora(String(remainder.reversed())),
+               Usage.hasPendingRightClue(tail.dropLast(remainder.count), particle: particle, choices: choices) {
+                return word
+            }
+        }
         if deferred?.changedBoundaries != true {
             if let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
                                                       before: boundary, lookups: &lookups) {
