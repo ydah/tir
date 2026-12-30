@@ -429,6 +429,8 @@ public struct Engine: Converter {
         }
         func hasPathSuffix(after end: Int, minimumBody: Int = 0) -> Bool {
             guard let body = particleBody(raw[end...]) else { return false }
+            // A stray ん after an apparent particle can come from splitting a word after a period.
+            if firstSlash == nil, raw.first != ".", raw[end].isASCII, body.first == "ん" { return false }
             var bodyCount = 0
             for character in body where !"ー。、！？!?「」".contains(character) {
                 guard let scalar = character.unicodeScalars.first,
