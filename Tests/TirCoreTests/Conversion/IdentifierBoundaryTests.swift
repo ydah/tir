@@ -77,6 +77,58 @@ func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Boo
     #expect(committed + (session.handle(.enter) ?? "") == expected)
 }
 
+@Test(arguments: [false, true], [false, true])
+func offersAmbiguousFileBeforeFinalPeriod(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    さくら\t0\t0\t100\t桜
+    ご\t0\t0\t100\t語
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    """)
+    let raw = "sakura.gowoyomu."
+    let sentence = "桜。語を読む。"
+    let file = "sakura.goを読む。"
+    #expect(engine.candidates(raw).first?.text == sentence)
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    session.sessionLearning = true
+    for key in raw {
+        #expect(session.handle(.text(String(key))) == "")
+        if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+    }
+    #expect(session.marked == sentence)
+    var entered = session
+    #expect(entered.handle(.enter) == sentence)
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.first == sentence)
+    let index = try #require(session.choices.prefix(Composition.pageSize).firstIndex(of: file))
+    #expect(session.choices.filter { $0 == file }.count == 1)
+    #expect(session.candidates[index].segments.map(\.raw).joined() == raw)
+    var literal = session
+    for _ in 0..<index { literal.handle(.down) }
+    #expect(literal.marked == file)
+    literal.handle(.function(10))
+    #expect(literal.handle(.enter) == raw)
+    #expect(session.handle(.text(String(index + 1))) == file)
+
+    let offered = [sentence, file].map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
+    session.handle(.text(raw))
+    session.offer(offered, generation: session.generation)
+    session.handle(.space)
+    #expect(session.candidates == offered)
+    #expect(session.handle(.text("2")) == file)
+    session.handle(.text(raw))
+    session.offer(offered, generation: session.generation)
+    session.handle(.space)
+    #expect(session.choices == [file, sentence])
+}
+
+@Test func convertsTheSuffixOfAnAmbiguousFileWithTheBuiltinDictionary() {
+    var session = Composition(engine: Engine())
+    session.restore("main.gohanaosu.")
+    #expect(session.choices.prefix(Composition.pageSize).contains("main.goはなおす。"))
+    #expect(!session.choices.contains("main.gohanaosu。"))
+}
+
 @Test func convertsJapaneseAroundPaths() {
     let engine = Engine()
     for (raw, expected) in [
