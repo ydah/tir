@@ -266,6 +266,65 @@ func livePreviewKeepsUnfinishedKanaMoraEditable(idleSearch: Bool) throws {
     }
 }
 
+@Test(arguments: [false, true])
+func livePreviewKeepsTheVoicedPastTenseEditable(idleSearch: Bool) throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try """
+    ようじ\t0\t0\t300\t幼児
+    ようじ\t0\t0\t500\t用事
+    が\t0\t0\t100\tが
+    すん\t0\t0\t300\t住ん
+    すん\t0\t0\t500\t済ん
+    すむ\t0\t0\t300\t住む
+    すむ\t0\t0\t500\t済む
+    すんだい\t0\t0\t300\t駿台
+    だ\t0\t0\t100\tだ
+    いえ\t0\t0\t100\t家
+    ほん\t0\t0\t100\t本
+    おちゃ\t0\t0\t100\tお茶
+    のん\t0\t0\t100\t飲ん
+    よん\t0\t0\t100\t読ん
+    を\t0\t0\t100\tを
+    ひと\t0\t0\t100\t人
+    これ\t0\t0\t100\tこれ
+    は\t0\t0\t100\tは
+    うどん\t0\t0\t100\tうどん
+    """.write(to: directory.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: directory.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    let dictionary = directory.appending(path: "dictionary.bin")
+    try Engine.buildDictionary(from: directory, to: dictionary)
+    let engine = try Engine(dictionary: dictionary, userDictionary: nil)
+
+    for (input, expected) in [
+        ("youjigasunda", "用事が済んだ"),
+        ("youjigasumu", "用事が済む"),
+        ("youjigasundaie", "幼児が住んだ家"),
+        ("ようじがすんだいえ", "幼児が住んだ家"),
+        ("ochawonondahito", "お茶を飲んだ人"),
+        ("ほんをよんだひと", "本を読んだ人"),
+        ("korehaudonda", "これはうどんだ"),
+        ("これはほんだ", "これは本だ"),
+    ] {
+        for live in [false, true] {
+            var session = Composition(engine: engine, live: live)
+            for key in input {
+                #expect(session.handle(.text(String(key))) == "")
+                if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+            }
+            #expect(session.raw == input)
+            if live {
+                #expect(session.marked == expected, "\(input)")
+                var direct = session
+                #expect(direct.handle(.enter) == expected, "\(input)")
+            }
+            #expect(session.handle(.space) == "")
+            #expect(session.handle(.enter) == expected, "\(input), live \(live)")
+        }
+    }
+}
+
 @Test func livePreviewUsesWrittenFacilityAsContextForOpening() throws {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
