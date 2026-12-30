@@ -139,12 +139,10 @@ public struct Composition: Sendable {
             }
         }
         let offset = parts.prefix(stableCount).reduce(0) { $0 + $1.raw.count }
-        let first = parts[stableCount]
-        let english = Self.isEnglish(first)
-        if let letter = first.raw.first, letter.isASCII, letter.isLetter, english || first.text.count == 1 {
-            if Engine.isPreviewEnglishWord(raw.dropFirst(offset)), english || first.text == engine.reading(first.raw) {
-                return stableCount
-            }
+        if deferred?.changedBoundaries != true,
+           let letter = parts[stableCount].raw.first, letter.isASCII, letter.isLetter,
+           Engine.isPreviewEnglishWord(raw.dropFirst(offset)) {
+            return stableCount
         }
         if word > parts.startIndex, parts[word].text == "出", Self.isEnglish(parts[word - 1]),
            engine.reading(parts[word].raw) == "で" {
