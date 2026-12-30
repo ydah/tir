@@ -520,7 +520,8 @@ public struct Engine: Converter {
         let uppercase = raw[0] != keys[0] || raw[1] != keys[1]
         if raw.count == 2 { return uppercase ? 0..<2 : nil }
         guard "hjkl-".contains(keys[1]), !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
-        let firstSplit = raw[0].isUppercase && raw[1].isUppercase ? 2 : 3
+        let firstSplit = raw[0].isUppercase && raw[1].isUppercase && !raw.contains("(")
+            && (!raw.contains(".") || path(in: raw, keys: keys, firstSlash: nil, preview: true) == nil) ? 2 : 3
         let end = raw.prefix(while: Self.isLiteralIdentifierKey).count
         guard end >= firstSplit, uppercase || raw[2..<end].contains(where: { $0.isUppercase || $0 == "_" })
                 || reading(raw, keys: keys, startingAt: 2).contains(where: { $0.isASCII && $0.isLetter }) else { return nil }
