@@ -932,7 +932,30 @@ public struct Engine: Converter {
             guard let continuation = cost(compounds.words, prefix + match),
                   let best = words.lazy.map(costs.standalone).min(), continuation <= best,
                   let target = cost(words, match) else { return nil }
-            return (match, min(3600, target - best + 500))
+            let maximumBonus = 3600
+            let bonus = min(maximumBonus, target - best + 500)
+            guard bonus < maximumBonus, consumeKana("だった", in: keys, at: end) != nil else { return (match, bonus) }
+
+            func written(_ reading: String) -> [Word] {
+                let rows = lookups?.words(reading, in: dictionary) ?? dictionary.words(reading)
+                return rows.words.filter { $0.text == reading }
+            }
+            // shortcut: score the だった prefix, revisit if longer copulas need a different connection.
+            let tails = written("た")
+            var endings = written("だった").map { (left: $0.left, cost: $0.cost + costs.connection($0.right, 0)) }
+            for stem in written("だっ") {
+                let rest = tails.lazy.map { costs.connection(stem.right, $0.left) + $0.cost + costs.connection($0.right, 0) }.min()
+                if let rest { endings.append((stem.left, stem.cost + rest)) }
+            }
+            guard !endings.isEmpty else { return (match, bonus) }
+
+            func attached(_ word: Word) -> Int {
+                let rest = endings.reduce(Int.max) { min($0, costs.connection(word.right, $1.left) + $1.cost) }
+                return costs.connection(0, word.left) + word.cost + rest
+            }
+            guard let bestAttached = words.lazy.map(attached).min(),
+                  let targetAttached = words.lazy.filter({ $0.text == match }).map(attached).min() else { return (match, bonus) }
+            return (match, min(maximumBonus, max(bonus, targetAttached - bestAttached + 1)))
         }
     }
 
