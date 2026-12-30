@@ -358,9 +358,15 @@ public struct Composition: Sendable {
         if last.raw == "z", last.text == "z", let first = punctuation.first, engine.hasRomajiPair("z", first) {
             let prefix = segments.dropLast()
             if prefix.isEmpty { return false }
-            // shortcut: use a kanji compound as evidence, revisit when kana-only phrases can be distinguished from English.
-            if let word = prefix.last(where: { !Engine.isParticle($0.text) }),
-               word.text.unicodeScalars.lazy.filter(\.properties.isIdeographic).prefix(2).count == 2 { return false }
+            // shortcut: use a kanji compound or a long hiragana word in Japanese text, revisit with lexical language information.
+            if let word = prefix.last(where: { !Engine.isParticle($0.text) }) {
+                let scalars = word.text.unicodeScalars
+                if scalars.lazy.filter(\.properties.isIdeographic).prefix(2).count == 2 { return false }
+                if word.text.count >= 4, scalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
+                   prefix.allSatisfy({ $0.text.contains { $0.isLetter && !$0.isASCII } }),
+                   live || engine.reading(String(raw.dropLast(punctuation.count + 1))) ==
+                       prefix.map({ engine.reading($0.raw) }).joined() { return false }
+            }
         }
         let tail = Segment(raw: last.raw + punctuation, text: last.text + punctuation)
         paths = [Candidate(segments: segments.dropLast() + [tail], cost: 0)]
