@@ -485,19 +485,19 @@ public struct Engine: Converter {
         if end > call.end || call.nestedCall || (call.closed && end == opening + 2) { return 0..<end }
 
         let nameText = String(name)
+        let arguments = raw[(opening + 1)..<(call.closed ? end - 1 : end)]
         if hasUserEntries {
             let nameKeys = Array(name)
             let mixedCase = zip(name, name.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
             if let registered = registeredIdentifier(in: nameKeys, keys: normalized(nameText, characters: nameKeys),
                                                      mixedCase: mixedCase, inferredIdentifier: nil),
-               registered.upperBound < opening {
+               registered.upperBound < opening, japaneseReading(arguments) != nil {
                 return nil
             }
         }
         if name.contains(where: { ".-".contains($0) || $0.isNumber })
             || Self.englishWords[nameText]?.text == nameText { return 0..<end }
         guard let kana = japaneseReading(name) else { return 0..<end }
-        let arguments = raw[(opening + 1)..<(call.closed ? end - 1 : end)]
         let opaqueArguments = japaneseReading(arguments) == nil
         func isJapaneseWord(_ reading: String) -> Bool {
             if Self.japanese[reading] != nil || user[reading] != nil { return true }
