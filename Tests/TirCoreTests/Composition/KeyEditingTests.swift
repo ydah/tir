@@ -148,8 +148,76 @@ import TirCore
         #expect(resumed.marked == expected)
         #expect(resumed.editCaret == nil)
         #expect(resumed.handle(.enter) == expected)
+
+        var literal = session
+        literal.handle(.function(10))
+        #expect(literal.marked == raw + punctuation)
+        #expect(literal.handle(.escape) == "")
+        #expect(literal.marked == expected)
+        #expect(literal.handle(.enter) == expected)
+
         #expect(session.handle(.enter) == expected)
     }
+}
+
+@Test(arguments: [false, true], [false, true])
+func cancellingConversionKeepsTypingPunctuation(live: Bool, eager: Bool) {
+    let engine = Engine()
+    for (raw, expected) in [("hello,", "Hello,"), ("first.", "first."), ("git.", "git."),
+                            ("abc.", "abc."), ("github...", "GitHub..."),
+                            ("kyou.", live ? "今日。" : "きょう。"),
+                            ("kyouhagithub.", live ? "今日はGitHub." : "きょうはGitHub.")] {
+        var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: eager)
+        for key in raw { session.handle(.text(String(key))) }
+        #expect(session.marked == expected)
+
+        var transitions: [(Key?, Key)] = [(.function(10), .escape), (.up, .escape), (.left, .escape),
+                                          (nil, .escape), (nil, .backspace)]
+        if raw.hasPrefix("kyou") { transitions.append((.space, .escape)) }
+        for (open, cancel) in transitions {
+            var preview = session
+            if let open {
+                #expect(preview.handle(open) == "")
+                if open == .space { #expect(preview.handle(.up) == "") }
+            } else {
+                preview.suggest(["translation"], generation: preview.generation)
+            }
+            #expect(!preview.choices.isEmpty)
+            #expect(preview.handle(cancel) == "")
+            #expect(preview.choices.isEmpty)
+            #expect(preview.marked == expected, "\(raw), \(open), \(cancel)")
+            #expect(preview.handle(.enter) == expected)
+        }
+    }
+}
+
+@Test(arguments: [false, true], [false, true])
+func cancellingConversionKeepsPendingReranking(live: Bool, eager: Bool) {
+    var session = Composition(engine: Engine(), live: live, autoCommit: true, eagerPreviewCandidates: eager)
+    session.handle(.text("kyou"))
+    let offered = Candidate(segments: [Segment(raw: "kyou", text: "予定")], cost: 0)
+    session.offer([offered], generation: session.generation)
+
+    for open in [Key.space, .function(10)] {
+        var preview = session
+        preview.handle(open)
+        #expect(preview.handle(.escape) == "")
+        #expect(preview.marked == (live ? "予定" : "きょう"))
+        #expect(preview.handle(.space) == "")
+        #expect(preview.handle(.enter) == "予定")
+    }
+
+    session.suggest(["translation"], generation: session.generation)
+    var protected = session
+    _ = protected.discardPersonalization()
+    protected.handle(.escape)
+    #expect(protected.handle(.space) == "")
+    #expect(protected.handle(.enter) == "今日")
+
+    #expect(session.handle(.backspace) == "")
+    #expect(session.marked == (live ? "予定" : "きょう"))
+    #expect(session.handle(.space) == "")
+    #expect(session.handle(.enter) == "予定")
 }
 
 @Test(arguments: [false, true], [
