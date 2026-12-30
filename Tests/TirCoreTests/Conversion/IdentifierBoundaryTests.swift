@@ -271,6 +271,9 @@ func convertsJapaneseAfterUppercaseShortcuts(eager: Bool, idleSearch: Bool) {
         ("zHwoyomu", "zHwoyomu", "zHwoyomu"),
         ("ZK_parser", "ZK_parser", "ZK_parser"),
         ("ZKwo", "ZKwo", "ZKwo"),
+        ("ZKwoyomu()", "ZKwoyomu()", "ZKwoyomu()"),
+        ("ZKwoyomu.go", "ZKwoyomu.go", "ZKwoyomu.go"),
+        ("ZKwoyomu.swift", "ZKwoyomu.swift", "ZKwoyomu.swift"),
     ] {
         #expect(engine.reading(raw) == reading)
         let candidates = engine.candidates(raw, limit: 128)
@@ -297,4 +300,6 @@ func convertsJapaneseAfterUppercaseShortcuts(eager: Bool, idleSearch: Bool) {
     #expect(engine.candidates("ZKwoyomu").first?.text == "登録略語を読む")
     #expect(engine.candidates("ZKをyomu").first?.text == "登録略語を読む")
     #expect(engine.candidates("ZKwokaku").first?.text == "登録文")
+    #expect(engine.candidates("ZKwoyomu()").first?.text == "ZKwoyomu()")
+    #expect(engine.candidates("ZKwoyomu.go").first?.text == "ZKwoyomu.go")
 }
