@@ -74,8 +74,14 @@ func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
 }
 
 @Test(arguments: [false, true], [false, true])
-func numericTimesKeepLatinSuffixesLiteral(live: Bool, idle: Bool) {
-    let engine = Engine()
+func numericTimesKeepLatinSuffixesLiteral(live: Bool, idle: Bool) throws {
+    let engine = try previewEngine("""
+    の	0	0	100	の
+    のち	0	0	100	後
+    お	0	0	100	お
+    おん	0	0	100	音
+    ちおん	0	0	100	地温
+    """)
     for raw in ["8:05nintendo", "8:05noon", "8:05notion"] {
         #expect(engine.candidates(raw).map(\.text) == [raw])
         var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
