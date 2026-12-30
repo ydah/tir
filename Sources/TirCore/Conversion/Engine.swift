@@ -1166,7 +1166,7 @@ public struct Engine: Converter {
     private func programmingNounBoundary(_ keys: [Character], after end: Int) -> Bool {
         if end == keys.count { return true }
         let (next, length) = romaji.step(keys, at: end, final: true)
-        if "。！？、」".contains(next) { return true }
+        if "。！？!?、」".contains(next) { return true }
         guard next == "を" else { return false }
         let following = end + length
         return following == keys.count || romaji.step(keys, at: following, final: true).0.first?.isASCII == false
@@ -1492,7 +1492,7 @@ public struct Engine: Converter {
                         }
                         if !glide || !hasUserOverride {
                             let matches = variantLookup.map { words(variant, in: $0) }
-                            let particles = "はがをにでのともへ。！？、"
+                            let particles = "はがをにでのともへ。！？、!?"
                             let boundary = variantEnd == n || particles.contains(suffix)
                             let after = variantEnd + count
                             let next = !glide && !boundary && after < n ? romaji.step(keys, at: after, final: true) : ("", 0)
