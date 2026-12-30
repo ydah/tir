@@ -60,21 +60,34 @@ func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Boo
     let engine = try previewEngine("""
     ほん\t0\t0\t100\t本
     を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
     よんだ\t0\t0\t100\t読んだ
     ごはん\t0\t0\t100\tご飯
     たべる\t0\t0\t100\t食べる
+    さくら\t0\t0\t100\t桜
+    ちぇ\t0\t0\t100\tチェ
+    はは\t0\t0\t100\t母
+    いお\t0\t0\t100\tイオ
+    じゃゔぁ\t0\t0\t100\tジャヴァ
     """)
-    let raw = "honwoyonda.gohanwotaberu"
-    let expected = "本を読んだ。ご飯を食べる"
-    #expect(engine.candidates(raw).first?.text == expected)
-    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
-    var committed = ""
-    for key in raw {
-        committed += session.handle(.text(String(key))) ?? ""
-        if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+    for (raw, expected) in [
+        ("honwoyonda.gohanwotaberu", "本を読んだ。ご飯を食べる"),
+        ("sakura.che", "桜。チェ"),
+        ("sakura.hhaha", "桜。っ母"),
+        ("sakura.io", "桜。イオ"),
+        ("sakura.iowoyomu", "桜。イオを読む"),
+        ("sakura.javawoyomu", "桜。ジャヴァを読む"),
+    ] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        var committed = ""
+        for key in raw {
+            committed += session.handle(.text(String(key))) ?? ""
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(committed + session.marked == expected)
+        #expect(committed + (session.handle(.enter) ?? "") == expected)
     }
-    #expect(committed + session.marked == expected)
-    #expect(committed + (session.handle(.enter) ?? "") == expected)
 }
 
 @Test(arguments: [false, true], [false, true])
@@ -174,7 +187,20 @@ func liveConversionRestoresCompletedFileNames(eager: Bool, idleSearch: Bool) thr
     を\t0\t0\t100\tを
     よむ\t0\t0\t100\t読む
     """)
-    for (raw, expected) in [("rebase.swift", "rebase.swift"), ("rebase.swiftwoyomu", "rebase.swiftを読む")] {
+    let literal = [
+        "rebase.swift", "main.c", "main.h", "kakunin.c", "test.php", "app.java",
+        "main.css", "main.html", "example.com", "hello.org", "github.com",
+        "example.net", "example.co.jp", "example.io", "example.dev", "example.jp",
+    ]
+    for (raw, expected) in literal.map({ ($0, $0) }) + [
+        ("rebase.swiftwoyomu", "rebase.swiftを読む"),
+        ("main.cwoyomu", "main.cを読む"),
+        ("main.hwoyomu", "main.hを読む"),
+        ("test.phpwoyomu", "test.phpを読む"),
+        ("app.javawoyomu", "app.javaを読む"),
+        ("main.csswoyomu", "main.cssを読む"),
+        ("main.htmlwoyomu", "main.htmlを読む"),
+    ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
         for key in raw {
