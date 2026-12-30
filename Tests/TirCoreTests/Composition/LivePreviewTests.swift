@@ -115,6 +115,49 @@ func previewEngine(_ rows: String, connections: String = "1\n0\n", userWords: St
 }
 
 @Test(arguments: [false, true], [false, true])
+func livePreviewKeepsEmailAddressesLiteral(eager: Bool, autoCommit: Bool) throws {
+    let engine = try previewEngine("やまだ\t0\t0\t100\t山田\n")
+    for (address, idleSearch) in [
+        ("yamada+tag@example.com", false),
+        ("yamada@example.com", false),
+        ("yamada-san@example.org", true),
+        ("yamada.tag+test@department-123.research-and-development.example.co.jp", true),
+    ] {
+        #expect(engine.candidates(address).first?.text == address)
+        var session = Composition(engine: engine, live: true, autoCommit: autoCommit, eagerPreviewCandidates: eager)
+        for key in address {
+            let previous = session.marked
+            #expect(session.handle(.text(String(key))) == "")
+            if key == "@" {
+                #expect(session.marked == session.raw)
+                var erased = session
+                #expect(erased.handle(.backspace) == "")
+                #expect(erased.marked == previous)
+            }
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == address, "\(address)")
+        var entered = session
+        #expect(entered.handle(.enter) == address, "\(address)")
+        #expect(session.handle(.space) == address + " ", "\(address)")
+    }
+
+    for (input, expected) in [
+        ("yamada,hello(@foo)", "山田、hello(@foo)"),
+        ("yamada,yamada+tag@example.com", "山田、yamada+tag@example.com"),
+        ("田中、yamada+tag@example.com", "田中、yamada+tag@example.com"),
+    ] {
+        var japanese = Composition(engine: engine, live: true, autoCommit: autoCommit, eagerPreviewCandidates: eager)
+        for key in input { #expect(japanese.handle(.text(String(key))) == "") }
+        #expect(japanese.marked == expected)
+        var entered = japanese
+        #expect(entered.handle(.enter) == expected)
+        #expect(japanese.handle(.space) == "")
+        #expect(japanese.handle(.enter) == expected)
+    }
+}
+
+@Test(arguments: [false, true], [false, true])
 func livePreviewKeepsEnglishWordsEditable(eager: Bool, idleSearch: Bool) throws {
     let engine = try previewEngine("""
     え\t0\t0\t100\t得
