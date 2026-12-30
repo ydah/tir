@@ -212,6 +212,73 @@ func registeredProductsKeepSentenceAndCodePreviews(offerWhileTyping: Bool) throw
     #expect(session.handle(.enter) == "GitHub")
 }
 
+@Test(arguments: [false, true], [(false, false), (false, true), (true, false), (true, true)])
+func registeredIdentifiersStayEditable(fallback: Bool, preview: (offerWhileTyping: Bool, eager: Bool)) throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let words = """
+    User-ID\t利用者番号
+    githubactions\t登録CI
+    user_id\t登録ID
+    GitHubActionswotsukau.swift\t登録ファイル
+    """
+    let engine: Engine
+    if fallback {
+        try words.write(to: file, atomically: true, encoding: .utf8)
+        engine = try Engine(dictionary: nil, userDictionary: file)
+    } else {
+        engine = try previewEngine("""
+        うせ\t0\t0\t100\t失せ
+        を\t0\t0\t100\tを
+        よむ\t0\t0\t100\t読む
+        つかう\t0\t0\t100\t使う
+        """, userWords: words)
+    }
+
+    for (raw, expected) in [
+        ("User-ID", "利用者番号"),
+        ("User-IDwoyomu", "利用者番号を読む"),
+        ("User-IDをyomu", "利用者番号を読む"),
+        ("GitHubActionswotsukau()", "GitHubActionswotsukau()"),
+        ("GitHubActionswotsukau.go", "GitHubActionswotsukau.go"),
+        ("user_idwoyomu.go", "user_idwoyomu.go"),
+        ("GitHubActionswotsukau.swift", "登録ファイル"),
+        ("GitHubActionswotsukau.swiftwoyomu", "登録ファイルを読む"),
+    ] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: preview.eager)
+        for key in raw {
+            #expect(session.handle(.text(String(key))) == "")
+            if preview.offerWhileTyping {
+                session.offer(engine.candidates(session.raw, limit: Composition.searchLimit), generation: session.generation)
+            }
+        }
+        #expect(session.marked == expected)
+        var converting = session
+        if raw == expected {
+            #expect(converting.handle(.space) == raw + " ")
+        } else {
+            #expect(converting.handle(.space) == "")
+            #expect(converting.candidates.first?.segments.map(\.raw).joined() == raw)
+            #expect(converting.handle(.enter) == expected)
+        }
+        #expect(session.handle(.enter) == expected)
+    }
+
+    let raw = "User-IDwoyomu"
+    let chosen = "User-IDを読む"
+    var saved = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: preview.eager)
+    saved.preferences = [raw: [chosen: 800]]
+    for key in raw {
+        saved.handle(.text(String(key)))
+        if preview.offerWhileTyping {
+            saved.offer(engine.candidates(saved.raw, limit: Composition.searchLimit), generation: saved.generation)
+        }
+    }
+    #expect(saved.marked == chosen)
+    #expect(saved.handle(.enter) == chosen)
+}
+
 @Test func englishScanPreservesCorrectionOrderAndUserReadings() throws {
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
