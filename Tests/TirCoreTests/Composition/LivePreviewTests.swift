@@ -394,3 +394,32 @@ func livePreviewKeepsTwoPartsOfAnUnfinishedWordEditable(idleSearch: Bool) throws
         #expect(session.handle(.enter) == expected, "\(input)")
     }
 }
+
+@Test(arguments: [false, true])
+func livePreviewKeepsAnIncompleteCompoundEditable(idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    しょ\t0\t0\t100\tしょ
+    う\t0\t0\t100\tう
+    がっ\t0\t0\t100\tがっ
+    がっこう\t0\t0\t100\t学校
+    こ\t0\t0\t100\tこ
+    しょうが\t0\t0\t100\t生姜
+    っこ\t0\t0\t100\tっ子
+    しょうがっこう\t0\t0\t100\t小学校
+    """)
+    for (input, expected) in [
+        ("shougakkou", "小学校"),
+        ("しょうがっこう", "小学校"),
+        ("ショウガッコウ", "小学校"),
+    ] {
+        #expect(engine.candidates(input).first?.text == expected, "\(input)")
+        var session = Composition(engine: engine, live: true)
+        for key in input {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.raw == input)
+        #expect(session.marked == expected, "\(input)")
+        #expect(session.handle(.enter) == expected, "\(input)")
+    }
+}
