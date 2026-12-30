@@ -509,15 +509,20 @@ public struct Engine: Converter {
         }
         if let dot = raw[..<punctuationStart].lastIndex(of: "."), componentStart < dot, raw[..<dot].allSatisfy(isPathCharacter) {
             let suffix = raw[(dot + 1)...]
-            let ending = raw[(dot + 1)..<punctuationStart]
-            if firstSlash == nil, ending.count <= 3,
-               ["com", "net", "org", "io", "dev", "jp"].contains(String(ending)),
+            if firstSlash == nil,
+               let domain = ["com", "net", "org", "io", "dev", "jp"].first(where: { suffix.starts(with: $0) }),
                raw[..<dot].split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ label in
                    !label.isEmpty && label.first != "-" && label.last != "-"
                        && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
                }),
-               !ending.elementsEqual("io") || japaneseReading(raw[..<dot]) == nil {
-                return 0..<literalEnd
+               domain != "io" || japaneseReading(raw[..<dot]) == nil {
+                let end = dot + 1 + domain.count
+                if end == punctuationStart { return 0..<literalEnd }
+                // A doubled consonant can belong to the first word after the period.
+                if hasPathSuffix(after: end),
+                   romaji.step(keys, at: end - 1, final: true).0 != "っ" || japaneseReading(raw[..<dot]) == nil {
+                    return pathRange(endingAt: end)
+                }
             }
 
             // Match longer extensions before their prefixes so only the suffix is read as Japanese.
