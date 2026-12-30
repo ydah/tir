@@ -10,6 +10,11 @@ import TirCore
         ("kakninshimashita", "確認しました"),
         ("otsukaresamaadesu", "お疲れ様です"),
         ("ohayougozaimasuu", "おはようございます"),
+        ("ohayougozaimasy", "おはようございます"),
+        ("phayougozaimasu", "おはようございます"),
+        ("ohayougozaimasj", "おはようございます"),
+        ("obayougozaimasu", "おはようございます"),
+        ("ohayougoaaimasu", "おはようございます"),
     ] {
         let engine = Engine()
         var regular = Composition(engine: engine)
@@ -65,7 +70,9 @@ import TirCore
 @Test func phraseChoicesRequireOneTypoInAWholeLowercasePhrase() {
     var session = Composition(engine: Engine())
     for raw in ["ohayougozaimasu", "Ohayougzoaimasu", "ohayou_gozaimasu", "ohayougozaimasu2",
-                "ohayougozaimasy", "ohayougozaimassu", "ohayougozaimasui", "ohayougzoaimas",
+                "ohayougozaimasq", "ohayougozaimask", "ohayougozaimasn", "omayougozaimasu",
+                "ohayougozaimasY", "phayougozaimasy", "ohayougozaimasyka", "aohayougozaimasy",
+                "ohayougozaimassu", "ohayougozaimasui", "ohayougzoaimas",
                 "kakninshimashitaka", "unrelated"] {
         session.restore(raw, undo: false)
         let ordinary = session.candidates

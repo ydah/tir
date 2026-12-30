@@ -22,6 +22,10 @@ extension Composition {
                 typed.removeFirst()
                 expected.removeFirst()
             }
+            if let key = typed.first, let intended = expected.first,
+               typed.dropFirst() == expected.dropFirst(), Engine.adjacentKeys(key, intended) {
+                return text
+            }
             if let missing = expected.first, "aiueo".contains(missing), typed == expected.dropFirst() {
                 return text
             }

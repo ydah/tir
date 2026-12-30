@@ -1412,9 +1412,24 @@ public struct Engine: Converter {
         return lengths
     }()
 
+    private static let qwerty = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].map(Array.init)
+
+    static func adjacentKeys(_ first: Character, _ second: Character) -> Bool {
+        for (i, row) in qwerty.enumerated() {
+            guard let column = row.firstIndex(of: first) else { continue }
+            if let other = row.firstIndex(of: second) { return abs(column - other) == 1 }
+            if i > 0, let above = qwerty[i - 1].firstIndex(of: second) {
+                return above == column || above == column + 1
+            }
+            if i + 1 < qwerty.count, let below = qwerty[i + 1].firstIndex(of: second) {
+                return below == column || below == column - 1
+            }
+        }
+        return false
+    }
+
     private static let corrections: [String: Word] = {
         var variants: [String: Word] = [:]
-        let layout = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
         let japaneseKeys = [
             ("onegaisimasu", "お願いします"), ("onegaishimasu", "お願いします"),
             ("arigatou", "ありがとう"), ("konnichiha", "こんにちは"),
@@ -1439,14 +1454,12 @@ public struct Engine: Converter {
                     copy.insert(chars[i], at: i)
                     record(copy)
                 }
-                for row in layout where row.contains(chars[i]) {
-                    let keys = Array(row)
-                    for j in keys.indices where keys[j] == chars[i] {
-                        for neighbor in [j - 1, j + 1] where keys.indices.contains(neighbor) {
-                            copy = chars
-                            copy[i] = keys[neighbor]
-                            record(copy)
-                        }
+                for row in qwerty {
+                    guard let j = row.firstIndex(of: chars[i]) else { continue }
+                    for neighbor in [j - 1, j + 1] where row.indices.contains(neighbor) {
+                        copy = chars
+                        copy[i] = row[neighbor]
+                        record(copy)
                     }
                 }
             }
