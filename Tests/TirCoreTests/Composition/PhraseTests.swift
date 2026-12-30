@@ -81,6 +81,78 @@ import TirCore
     }
 }
 
+@Test func readingCorrectionsOnlySupplementWholeConversions() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dictionary.bin")
+    let user = root.appending(path: "user.tsv")
+    try "おどさん\t0\t0\t1000\t小戸山\n".write(
+        to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "おどさん\t登録語\n".write(to: user, atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let original = try Engine(dictionary: file, userDictionary: user)
+    try ("# word\terror\tcorrect\nお土産\tおどさん\tおみやげ\nお土産\tおどさん\tおみやげ\n"
+         + "土産物\tおどさん\tみやげもの\n登録語\tおどさん\tとうろくご\n"
+         + "星印\tほし\tほしじるし\n京都\tきょう\tきょうと\n").write(
+        to: root.appending(path: "reading_correction.tsv"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: user)
+    for raw in ["odosan", "おどさん", "オドサン"] {
+        #expect(engine.lattice(raw) == original.lattice(raw))
+        for live in [false, true] {
+            var session = Composition(engine: engine, live: live)
+            for key in raw { session.handle(.text(String(key))) }
+            #expect(!session.candidates.contains { $0.text == "お土産" })
+            session.handle(.space)
+            #expect(session.choices.prefix(3) == ["登録語", "お土産", "土産物"])
+            #expect(session.choices.filter { $0 == "お土産" }.count == 1)
+            session.handle(.down)
+            #expect(session.marked == "お土産")
+            session.handle(.function(10))
+            #expect(session.handle(.enter) == raw)
+        }
+    }
+    var session = Composition(engine: engine)
+    for raw in ["odosa", "odosanwo", "odoSan", "odosan.rb", "おどさんです", "\tおどさん"] {
+        session.restore(raw)
+        #expect(!session.choices.contains("お土産"))
+        #expect(engine.lattice(raw) == original.lattice(raw))
+    }
+    session.restore("hoshi")
+    #expect(session.choices.dropFirst().prefix(3) == ["☆", "★", "星印"])
+    session.restore("kyou")
+    #expect(session.choices.dropFirst(4).first == "京都")
+    session.preferences = ["odosan": ["小戸山": 10000, "お土産": 20000]]
+    session.restore("odosan")
+    #expect(session.choices.prefix(2) == ["小戸山", "お土産"])
+
+    let texts = ["登録語"] + (2...8).map { "候補\($0)" } + ["お土産", "土産物"]
+    let words = texts.map {
+        Candidate(segments: [Segment(raw: "odosan", text: $0)], cost: 0)
+    }
+    for early in [false, true] {
+        var session = Composition(engine: engine)
+        session.sessionLearning = true
+        func open(early: Bool) {
+            session.handle(.text("odosan"))
+            session.offer(early ? words : Array(words.prefix(9)), generation: session.generation)
+            session.handle(.space)
+            if !early { session.extend(words, generation: session.generation) }
+        }
+        open(early: early)
+        #expect(session.choices.prefix(3) == ["登録語", "土産物", "候補2"])
+        #expect(session.choices.count == 10)
+        #expect(session.choices.dropFirst(8) == ["お土産", "候補8"])
+        #expect(session.handle(.text("2")) == "土産物")
+        open(early: true)
+        #expect(session.marked == "登録語")
+        #expect(session.handle(.text("9")) == "お土産")
+        open(early: true)
+        #expect(session.marked == "お土産")
+    }
+}
+
 @Test func greetingSuggestionsRequireTheWholePhrase() {
     for (text, english) in [
         ("おはようございます", "Good morning"), ("こんにちは。", "Hello."),

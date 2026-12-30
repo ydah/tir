@@ -158,6 +158,13 @@ public struct Engine: Converter {
         return literal == kana ? user[literal, default: []] : user[literal, default: []] + user[kana, default: []]
     }
 
+    func readingCorrections(_ reading: String, for raw: String) -> [String] {
+        guard let dictionary, raw.utf8.allSatisfy({
+            $0 >= 128 || (97...122).contains($0) || $0 == UInt8(ascii: "'") || $0 == UInt8(ascii: "-")
+        }) else { return [] }
+        return dictionary.readingCorrections(reading)
+    }
+
     func isReadingFallback(_ candidate: Candidate) -> Bool {
         guard dictionary == nil, candidate.segments.count == 1, let segment = candidate.segments.first
         else { return false }

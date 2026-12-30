@@ -152,6 +152,30 @@ func userDictionaryAcceptsByteOrderMarks(encoding: String.Encoding) throws {
     #expect(throws: (any Error).self) { try Engine(dictionary: file, userDictionary: nil) }
 }
 
+@Test func invalidReadingCorrectionsDoNotReplaceTheDictionary() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let source = root.appending(path: "dictionary00.txt")
+    let output = root.appending(path: "dictionary.bin")
+    let corrections = root.appending(path: "reading_correction.tsv")
+    try "あ\t0\t0\t0\t亜\n".write(to: source, atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: output)
+    let original = try Data(contentsOf: output)
+    try "い\t0\t0\t0\t井\n".write(to: source, atomically: true, encoding: .utf8)
+    for line in ["", "単語\tごどく", "\tごどく\tたんご", "単語\t\tたんご", "単語\tごどく\t",
+                 "単語\tごどく\tたんご\t余分", "単語\tcode\tたんご", "単語\tごどく\t\0", "単\0語\tごどく\tたんご",
+                 "単語\tごどく\tたんご\n壊れた行"] {
+        try line.write(to: corrections, atomically: true, encoding: .utf8)
+        #expect(throws: CocoaError.self) { try Engine.buildDictionary(from: root, to: output) }
+        #expect(try Data(contentsOf: output) == original)
+    }
+    try "単語\tごどく\tたんご".write(to: corrections, atomically: true, encoding: .utf8)
+    try "\tごどく\t0\t0\t0\t衝突\n".write(to: source, atomically: true, encoding: .utf8)
+    #expect(throws: CocoaError.self) { try Engine.buildDictionary(from: root, to: output) }
+    #expect(try Data(contentsOf: output) == original)
+}
+
 @Test func userDictionaryMatchesKanaAcrossRomajiPieces() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

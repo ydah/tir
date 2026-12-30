@@ -54,7 +54,13 @@ struct Mozc: Sendable {
 
     func words(_ reading: String) -> (words: [Word], hasLonger: Bool) {
         var reading = reading
-        return reading.withUTF8 { words($0) }
+        return reading.withUTF8 { $0.first == 9 ? ([], false) : words($0) }
+    }
+
+    // A leading tab would give an ordinary dictionary row an empty reading.
+    func readingCorrections(_ reading: String) -> [String] {
+        var key = "\t" + reading
+        return key.withUTF8 { words($0).words.map(\.text) }
     }
 
     private func words(_ key: UnsafeBufferPointer<UInt8>) -> (words: [Word], hasLonger: Bool) {
@@ -163,6 +169,16 @@ extension Engine {
             }
         }
         guard !rows.isEmpty else { throw corrupt }
+        if let url = files.first(where: { $0.lastPathComponent == "reading_correction.tsv" }) {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let count = rows.count
+            let pattern = /([^\s\p{Cc}]+)\t([ぁ-ゖー]+)\t[ぁ-ゖー]+/
+            for row in text.split(whereSeparator: \.isNewline) where !row.hasPrefix("#") {
+                guard let (_, word, misreading) = row.wholeMatch(of: pattern)?.output else { throw corrupt }
+                rows.append("\t\(misreading)\t0\t0\t0\t\(word)"[...])
+            }
+            guard rows.count > count else { throw corrupt }
+        }
         for row in compounds {
             let f = row.split(separator: "\t", omittingEmptySubsequences: false)
             let head = f[4].prefix(2), tail = f[4].suffix(2)

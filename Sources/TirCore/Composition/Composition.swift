@@ -849,9 +849,19 @@ public struct Composition: Sendable {
         if let phrase = Self.phraseChoice(raw), !paths.contains(where: { $0.text == phrase }) {
             values.append(phrase)
         }
+        let spellings = engine.readingCorrections(reading, for: raw)
+        for text in spellings where !values.contains(text) && !paths.prefix(Self.pageSize).contains(where: { $0.text == text }) {
+            values.append(text)
+        }
         phase = .choosing(generatedCount: values.count)
         guard !values.isEmpty else { return }
         paths.removeAll { values.contains($0.text) }
+        // Keep ordinary spellings on page one and eligible for session learning.
+        let visible = paths.prefix(Self.pageSize).indices.dropFirst().filter { spellings.contains(paths[$0].text) }
+        let start = max(1, Self.pageSize - values.count - visible.count)
+        for (offset, index) in visible.enumerated() where index > start + offset {
+            paths.insert(paths.remove(at: index), at: start + offset)
+        }
         let additions = values.map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
         paths.insert(contentsOf: additions, at: 1)
     }
