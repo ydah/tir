@@ -194,3 +194,37 @@ import TirCore
     #expect(customized.candidates("oudanhodouwowatarimashita").first?.text == "横断歩道をわたりました")
     #expect(customized.candidates("hagaitakatta").first?.text == "葉が痛かった")
 }
+
+@Test func waitingAfterATimeUsesTheVerbAtAClauseBoundary() throws {
+    let engine = try previewEngine("""
+    あさって	0	0	300	明後日
+    こんや	0	0	300	今夜
+    さんぷん	0	0	300	三分
+    らいしゅう	0	0	300	来週
+    ここ	0	0	300	ここ
+    に	0	0	300	に
+    ふん	0	0	300	分
+    まつ	0	0	300	末
+    まつ	0	0	900	待つ
+    まつね	0	0	400	松根
+    まつのき	0	0	300	松の木
+    まつもと	0	0	300	松本
+    ふんまつ	0	0	300	粉末
+    ね	0	0	300	ね
+    よ	0	0	300	よ
+    """)
+    for (input, context, expected) in [
+        ("asattematsu", "", "明後日待つ"),
+        ("こんやまつね", "", "今夜待つね"),
+        ("sanpunmatsuyo", "", "三分待つよ"),
+        ("matsune", "今夜", "待つね"),
+        ("matsune", "", "松根"),
+        ("らいしゅうまつ", "", "来週末"),
+        ("あさってまつもと", "", "明後日松本"),
+        ("こんやまつのき", "", "今夜松の木"),
+        ("ふんまつ", "", "粉末"),
+        ("ここにふんまつね", "", "ここに粉末ね"),
+    ] {
+        #expect(engine.candidates(input, context: context).first?.text == expected, Comment(rawValue: input))
+    }
+}
