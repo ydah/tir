@@ -935,10 +935,14 @@ public struct Composition: Sendable {
         }
         guard let parts = paths.first?.segments,
               let dot = parts.firstIndex(of: Segment(raw: ".", text: "。")),
-              dot + 2 < parts.count, Engine.isParticle(parts[dot + 2].text) else { return nil }
-        let filename = parts.prefix(dot + 2).map(\.raw).joined()
+              dot + 2 < parts.count else { return nil }
+        let ext = parts[dot + 1]
+        let splitHeader = ext.raw == "hwo" && ext.text == engine.reading(ext.raw)
+        let particle = splitHeader ? engine.reading("wo") : ""
+        guard Engine.isParticle(splitHeader ? particle : parts[dot + 2].text) else { return nil }
+        let filename = parts.prefix(dot + 1).map(\.raw).joined() + (splitHeader ? "h" : ext.raw)
         guard engine.fileRange(in: filename, mode: .alternative) == 0..<filename.count else { return nil }
-        return filename + parts.dropFirst(dot + 2).map(\.text).joined()
+        return filename + particle + parts.dropFirst(dot + 2).map(\.text).joined()
     }
 
     private mutating func choose() {
