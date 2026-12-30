@@ -185,6 +185,14 @@ import TirCore
     #expect(engine.candidates("suwoharu", context: "クモが").first?.text == "巣を張る")
     #expect(engine.candidates("haru", context: "シールを").first?.text == "貼る")
 
+    var session = Composition(engine: engine, live: true, autoCommit: false)
+    session.handle(.text("kado"))
+    session.handle(.text("dehidarinimagatta"))
+    #expect(session.candidates.first?.text == "角で左に曲がった")
+    for _ in "dehidarinimagatta" { session.handle(.backspace) }
+    session.handle(.text("woaketa"))
+    #expect(session.candidates.first?.text == "門を開けた")
+
     let user = root.appending(path: "user.tsv")
     try "しよう\t試用\nかど\t門\nわたり\tわたり\nは\t葉\n".write(to: user, atomically: true, encoding: .utf8)
     let customized = try Engine(dictionary: file, userDictionary: user)

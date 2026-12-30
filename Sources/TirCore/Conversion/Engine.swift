@@ -4,7 +4,7 @@ extension Mozc {
     struct Lookups: Sendable {
         struct Entry: Sendable {
             let matches: (words: [Word], hasLonger: Bool)
-            let usage: [Usage]?
+            fileprivate let rules: Engine.LexicalRules?
         }
 
         private var values: [Reading: Entry] = [:]
@@ -13,7 +13,7 @@ extension Mozc {
             let key = Reading(text: reading)
             if let entry = values[key] { return entry }
             let matches = dictionary.words(reading)
-            let entry = Entry(matches: matches, usage: matches.words.isEmpty ? nil : Usage.byReading[reading])
+            let entry = Entry(matches: matches, rules: matches.words.isEmpty ? nil : Engine.lexicalRules[reading])
             if values.count < 512 { values[key] = entry }
             return entry
         }
@@ -951,7 +951,7 @@ public struct Engine: Converter {
         return false
     }
 
-    private enum Cue {
+    fileprivate enum Cue: Sendable {
         case publication, measurement, weather, cause, programmingLanguage, crossing, meal, choice, appointment
 
         func preferredVerb(_ reading: String) -> (text: String, bonus: Int)? {
@@ -994,12 +994,12 @@ public struct Engine: Converter {
     }
 
     private func preferredUsage(_ kana: String, in keys: [Character], from start: Int, to end: Int,
-                                context: String, writingMedium: Bool, cached: Mozc.Lookups.Entry?) -> (text: String, bonus: Int)? {
-        if start == 0, end < keys.count, let number = Usage.hourNumbers[kana],
+                                context: String, writingMedium: Bool, rules: LexicalRules) -> (text: String, bonus: Int)? {
+        if start == 0, end < keys.count, let number = rules.hourNumber,
            consumeKana("じかん", in: keys, at: end) != nil {
             return (number, 5000)
         }
-        guard let choices = cached.map(\.usage) ?? Usage.byReading[kana] else { return nil }
+        guard let choices = rules.choices else { return nil }
         if kana == "かい" {
             guard end < keys.count, "たて".contains(romaji.step(keys, at: end, final: true).0) else { return nil }
         }
@@ -1069,19 +1069,25 @@ public struct Engine: Converter {
         return match(before: beforeModifier, after: afterModifier)
     }
 
-    private func everydayPreference(for reading: String, after end: Int, in keys: [Character], cue: Cue?) -> (text: String, bonus: Int)? {
-        guard end < keys.count else { return nil }
+    fileprivate enum EverydayReading: String, CaseIterable, Sendable {
+        case choice = "しよ"
+        case corner = "かど"
+        case tooth = "は"
+    }
+
+    private func everydayPreference(for reading: EverydayReading?, after end: Int, in keys: [Character], cue: Cue?) -> (text: String, bonus: Int)? {
+        guard let reading, end < keys.count else { return nil }
         switch reading {
-        case "しよ" where cue == .choice || cue == .appointment:
+        case .choice where cue == .choice || cue == .appointment:
             guard var following = consumeKana("う", in: keys, at: end) else { return nil }
             if following < keys.count {
                 let (particle, length) = romaji.step(keys, at: following, final: true)
                 if "かねよ".contains(particle) { following += length }
             }
             if following == keys.count || "。！？!?、」".contains(romaji.step(keys, at: following, final: true).0) {
-                return ("しよ", 650)
+                return (reading.rawValue, 650)
             }
-        case "かど":
+        case .corner:
             let (particle, length) = romaji.step(keys, at: end, final: true)
             guard particle == "を" || particle == "で" else { return nil }
             let following = end + length
@@ -1091,12 +1097,12 @@ public struct Engine: Converter {
                "らりるれろっ".contains(romaji.step(keys, at: stem, final: true).0) {
                 return ("角", 450)
             }
-        case "は":
+        case .tooth:
             if let following = consumeKana("がいた", in: keys, at: end), following < keys.count,
                "いかくけ".contains(romaji.step(keys, at: following, final: true).0) {
                 return ("歯", 550)
             }
-        default: break
+        case .choice: break
         }
         return nil
     }
@@ -1164,6 +1170,26 @@ public struct Engine: Converter {
     private static let writtenCauseCues = nounCues.values.compactMap { entry in
         entry.cue == .cause ? entry.noun + entry.particle : nil
     }
+
+    fileprivate final class LexicalRules: Sendable {
+        let choices: [Usage]?
+        let nounCue: (noun: String, particle: String, cue: Cue)?
+        let hourNumber: String?
+        let everyday: EverydayReading?
+
+        init(_ reading: String) {
+            choices = Usage.byReading[reading]
+            nounCue = nounCues[reading]
+            hourNumber = Usage.hourNumbers[reading]
+            everyday = EverydayReading(rawValue: reading)
+        }
+    }
+
+    fileprivate static let lexicalRules: [String: LexicalRules] = {
+        let readings = Set(Usage.byReading.keys).union(nounCues.keys).union(Usage.hourNumbers.keys)
+            .union(EverydayReading.allCases.map(\.rawValue))
+        return Dictionary(uniqueKeysWithValues: readings.map { ($0, LexicalRules($0)) })
+    }()
 
     private static func followsWrittenCauseCue(_ context: String) -> Bool {
         writtenCauseCues.contains { cue in
@@ -1477,8 +1503,9 @@ public struct Engine: Converter {
                        userOverrideEnd == i + 2 || user[String(kana.dropFirst(2))] != nil || user[String(keys[(i + 2)..<end])] != nil {
                         matches.words.removeAll { $0.text.count == 4 && $0.text.hasPrefix(aliasHead) }
                     }
+                    let rules = cached != nil ? cached?.rules : (matches.words.isEmpty ? nil : Self.lexicalRules[kana])
                     if end + 1 < n, !hasUserOverride, !matches.words.isEmpty {
-                        if let match = Self.nounCues[kana], matches.words.contains(where: { $0.text == match.noun }) {
+                        if let match = rules?.nounCue, matches.words.contains(where: { $0.text == match.noun }) {
                             let (particle, length) = romaji.step(keys, at: end, final: true)
                             if particle == match.particle { cues[end + length] = match.cue }
                         }
@@ -1487,9 +1514,11 @@ public struct Engine: Converter {
                         }
                     }
                     var preference = matches.words.isEmpty ? nil : cue?.preferredVerb(kana)
-                        ?? everydayPreference(for: kana, after: end, in: keys, cue: cue)
-                        ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext,
-                                          writingMedium: i == 0 && writingMedium, cached: cached)
+                        ?? rules.flatMap { rules in
+                            everydayPreference(for: rules.everyday, after: end, in: keys, cue: cue)
+                                ?? preferredUsage(kana, in: keys, from: i, to: end, context: usageContext,
+                                                  writingMedium: i == 0 && writingMedium, rules: rules)
+                        }
                     if i == 0, !context.isEmpty, preference == nil, !hasUserOverride, identifier == nil, englishPrefixEnd == nil {
                         preference = compoundPreference(kana, words: matches.words, after: end, in: keys,
                                                         context: context, dictionary: lexicon, lookups: &lookups)
