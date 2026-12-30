@@ -12,7 +12,7 @@ public struct Composition: Sendable {
     private static let autoCommitLength = 64
 
     private enum Phase: Equatable {
-        case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, editing(Int)
+        case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, editing(Int), converted
     }
     private enum Preview { case whole, suffix, disputedPrefix }
 
@@ -21,6 +21,7 @@ public struct Composition: Sendable {
     private let autoCommit: Bool
     private let eagerPreviewCandidates: Bool
     private var phase = Phase.typing
+    private var beforeSuggestion: (phase: Phase, paths: [Candidate], selected: Int)?
     private var paths: [Candidate] = [] {
         didSet { previewSearch = nil }
     }
@@ -220,7 +221,7 @@ public struct Composition: Sendable {
     package var lazyChoices: LazyMapSequence<[Candidate], String> {
         switch phase {
         case .direct, .typing, .editingKeys: [].lazy.map(\.text)
-        case .choosing, .suggesting: paths.lazy.map(\.text)
+        case .choosing, .suggesting, .converted: paths.lazy.map(\.text)
         case .editing(let i): paths.lazy.map { $0.segments[i].text }
         }
     }
@@ -228,7 +229,7 @@ public struct Composition: Sendable {
     public var highlight: NSRange? {
         switch phase {
         case .direct, .typing, .editingKeys: return nil
-        case .choosing, .suggesting: return NSRange(location: 0, length: marked.utf16.count)
+        case .choosing, .suggesting, .converted: return NSRange(location: 0, length: marked.utf16.count)
         case .editing(let i):
             let start = segments.prefix(i).reduce(0) { $0 + $1.text.utf16.count }
             return NSRange(location: start, length: segments[i].text.utf16.count)
@@ -283,6 +284,7 @@ public struct Composition: Sendable {
     public mutating func reset() {
         generation &+= 1
         reverted = nil
+        beforeSuggestion = nil
         raw = ""
         paths = []
         deferred = nil
@@ -298,6 +300,7 @@ public struct Composition: Sendable {
         preferences = [:]
         sessionLearning = false
         generation &+= 1
+        beforeSuggestion = nil
         deferred = nil
         lookups = Mozc.Lookups()
         guard phase == .typing, !raw.isEmpty else { return false }
@@ -506,6 +509,10 @@ public struct Composition: Sendable {
         guard generation == self.generation, !raw.isEmpty, editCaret == nil else { return }
         let alternatives = texts.filter { !$0.isEmpty }
         guard !alternatives.isEmpty else { return }
+        switch phase {
+        case .choosing, .editing, .converted: beforeSuggestion = (phase, paths, selected)
+        default: break
+        }
         deferred = nil
         paths = alternatives.map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
         selected = 0
@@ -515,7 +522,7 @@ public struct Composition: Sendable {
     public mutating func extend(_ candidates: [Candidate], generation: Int) {
         guard self.generation == generation, paths.count >= Self.pageSize, selected == 0 else { return }
         switch phase {
-        case .choosing, .suggesting: break
+        case .choosing, .suggesting, .converted: break
         default: return
         }
         var seen = Set(lazyChoices)
@@ -664,7 +671,12 @@ public struct Composition: Sendable {
         case .forward, .end, .forwardDelete: return nil
         case .enter: return commit()
         case .escape, .backspace:
-            if phase != .typing {
+            if let previous = beforeSuggestion {
+                phase = previous.phase
+                paths = previous.paths
+                selected = previous.selected
+                beforeSuggestion = nil
+            } else if phase != .typing {
                 phase = .typing
                 selected = 0
                 stableCount = 0
@@ -734,13 +746,14 @@ public struct Composition: Sendable {
             }
         case .function(let n):
             guard (6...10).contains(n) else { return nil }
+            beforeSuggestion = nil
             if case .editing(let i) = phase {
                 var parts = segments
                 parts[i] = converted(parts[i].raw, function: n)
                 paths = [Candidate(segments: parts, cost: 0)]
             } else {
                 paths = [Candidate(segments: [converted(raw, function: n)], cost: 0)]
-                phase = .suggesting
+                phase = .converted
             }
             selected = 0
         case .text, .direct, .japanese: return nil
@@ -824,6 +837,7 @@ public struct Composition: Sendable {
     }
 
     private mutating func edit(_ i: Int, in parts: [Segment]) {
+        beforeSuggestion = nil
         let current = parts[i]
         let alternatives = ranked(current.raw).map(\.text).filter { $0 != current.text }
         paths = ([current.text] + alternatives).map { text in
