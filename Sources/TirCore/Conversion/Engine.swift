@@ -1372,19 +1372,32 @@ public struct Engine: Converter {
         return candidates(input, context: context, limit: limit, lookups: &lookups)
     }
 
-    func candidates(_ input: String, context: String, limit: Int, lookups: inout Mozc.Lookups?) -> [Candidate] {
+    func candidates(_ input: String, context: String, limit: Int, after preceding: Segment? = nil,
+                    lookups: inout Mozc.Lookups?) -> [Candidate] {
         guard !input.isEmpty, limit > 0 else { return [] }
-        return candidates(candidateGraph(input, context: context, lookups: &lookups), limit: limit)
+        return candidates(candidateGraph(input, context: context, after: preceding, lookups: &lookups), limit: limit)
     }
 
     struct CandidateGraph: Sendable {
         fileprivate let input: String
         fileprivate let edges: [[Edge]]
+        fileprivate let precedingRight: Int
     }
 
-    func candidateGraph(_ input: String, context: String, lookups: inout Mozc.Lookups?) -> CandidateGraph {
+    func candidateGraph(_ input: String, context: String, after preceding: Segment? = nil,
+                        lookups: inout Mozc.Lookups?) -> CandidateGraph {
         let (_, graph) = edges(input, context: context, reachableOnly: true, lookups: &lookups)
-        return CandidateGraph(input: input, edges: graph)
+        var right = 0
+        if let preceding, let dictionary, dictionary.hasConnections,
+           !registeredWords(for: preceding.raw).contains(preceding.text) {
+            let kana = reading(preceding.raw)
+            let words = lookups?.words(kana, in: dictionary) ?? dictionary.words(kana)
+            let matches = words.words.lazy.filter { $0.text == preceding.text }
+            if let match = matches.first, matches.allSatisfy({ $0.right == match.right }) {
+                right = match.right
+            }
+        }
+        return CandidateGraph(input: input, edges: graph, precedingRight: right)
     }
 
     func candidates(_ candidateGraph: CandidateGraph, limit: Int) -> [Candidate] {
@@ -1430,7 +1443,7 @@ public struct Engine: Converter {
                 UInt(bitPattern: pos) < width ? pos : width
             }
             var rightSlots = [Int](repeating: -1, count: width + 1)
-            var rightPOS = [connectionCostIndex(0)]
+            var rightPOS = [connectionCostIndex(candidateGraph.precedingRight)]
             rightSlots[rightPOS[0]] = 0
             for row in graph {
                 for edge in row {
@@ -1510,7 +1523,7 @@ public struct Engine: Converter {
                 if let best { pending.append(best) }
             }
 
-            enqueue(0, 0, 0)
+            enqueue(0, candidateGraph.precedingRight, 0)
             var result = [Candidate]()
             var rawIndices = [String.Index]()
             func segment(_ edge: Edge, from start: Int) -> Segment {

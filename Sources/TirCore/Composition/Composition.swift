@@ -264,7 +264,7 @@ public struct Composition: Sendable {
         } else {
             var cachedLookups = lookups
             results = engine.candidates(search.input, context: search.originalContext, limit: Self.pageSize,
-                                        lookups: &cachedLookups)
+                                        after: search.prefix.last, lookups: &cachedLookups)
         }
         return results.isEmpty ? paths : Self.prepending(search.prefix, to: results)
     }
@@ -390,21 +390,21 @@ public struct Composition: Sendable {
     }
 
     private mutating func ranked(_ input: String, context: String? = nil, limit: Int = Self.pageSize,
-                                 graph: Engine.CandidateGraph? = nil, afterPrefix: Bool = false) -> [Candidate] {
+                                 graph: Engine.CandidateGraph? = nil, after preceding: Segment? = nil) -> [Candidate] {
         let context = context ?? self.context
         let results = if let graph {
             engine.candidates(graph, limit: limit)
         } else {
-            engine.candidates(input, context: context, limit: limit, lookups: &lookups)
+            engine.candidates(input, context: context, limit: limit, after: preceding, lookups: &lookups)
         }
         if results.isEmpty {
             return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
         }
         guard input == raw, results.count == Self.pageSize else {
-            return prioritize(results, for: input, afterPrefix: afterPrefix)
+            return prioritize(results, for: input, afterPrefix: preceding != nil)
         }
         func searchMore() -> [Candidate] {
-            engine.candidates(input, context: context, limit: Self.searchLimit, lookups: &lookups)
+            engine.candidates(input, context: context, limit: Self.searchLimit, after: preceding, lookups: &lookups)
         }
         let choices: [Candidate]
         if let choice = corrections.last(where: { $0.raw == input }),
@@ -427,9 +427,9 @@ public struct Composition: Sendable {
         let preceding = prefix.reduce(into: context ?? self.context) { $0 += $1.text }
         previewSearch = nil
         let graph = defersCandidates && input.count <= Self.autoCommitLength
-            ? engine.candidateGraph(input, context: preceding, lookups: &lookups) : nil
+            ? engine.candidateGraph(input, context: preceding, after: prefix.last, lookups: &lookups) : nil
         let results = ranked(input, context: preceding, limit: defersCandidates ? 1 : Self.pageSize,
-                             graph: graph, afterPrefix: !prefix.isEmpty)
+                             graph: graph, after: prefix.last)
         paths = prefix.isEmpty ? results : promoted(Self.prepending(prefix, to: results))
         if defersCandidates { previewSearch = (input, preceding, prefix, graph) }
     }
