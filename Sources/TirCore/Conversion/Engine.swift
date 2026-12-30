@@ -439,12 +439,18 @@ public struct Engine: Converter {
                 }
         }
 
-        func scanArguments(after opening: Int) -> (end: Int, closed: Bool, quoted: Bool, nestedCall: Bool)? {
+        func isIdentifierTail(_ key: Character) -> Bool {
+            key.isLetter || key.isNumber || key == "_"
+        }
+
+        func scanArguments(after opening: Int) -> (end: Int, closed: Bool, quoted: Bool, nestedCall: Bool, hasAccess: Bool)? {
             var end = opening + 1
             var depth = 1
             var quote: Character?
             var quoted = false
             var nestedCall = false
+            var hasAccess = false
+            var subscriptDepth = 0
             while end < raw.count, depth > 0 {
                 let key = raw[end]
                 if let delimiter = quote {
@@ -462,17 +468,24 @@ public struct Engine: Converter {
                         quoted = true
                     case "(":
                         depth += 1
-                        let previous = raw[end - 1]
-                        nestedCall = nestedCall || previous.isLetter || previous.isNumber || previous == "_"
+                        nestedCall = nestedCall || isIdentifierTail(raw[end - 1])
                     case ")":
                         depth -= 1
+                    case "[" where subscriptDepth > 0 || isIdentifierTail(raw[end - 1]):
+                        subscriptDepth += 1
+                    case "]" where subscriptDepth > 0:
+                        subscriptDepth -= 1
+                        hasAccess = hasAccess || subscriptDepth == 0
+                    case "." where isIdentifierTail(raw[end - 1]) && end + 1 < raw.count:
+                        let next = raw[end + 1]
+                        hasAccess = hasAccess || next.isLetter || next == "_"
                     default:
                         break
                     }
                 }
                 end += 1
             }
-            return (end, depth == 0, quoted, nestedCall)
+            return (end, depth == 0, quoted, nestedCall, hasAccess)
         }
 
         let name = raw[..<opening]
@@ -498,7 +511,7 @@ public struct Engine: Converter {
                 return nil
             }
         }
-        if name.contains(where: { ".-".contains($0) || $0.isNumber })
+        if call.hasAccess || name.contains(where: { ".-".contains($0) || $0.isNumber })
             || Self.englishWords[nameText]?.text == nameText { return 0..<end }
         guard let kana = japaneseReading(name) else { return 0..<end }
         let opaqueArguments = japaneseReading(arguments) == nil
