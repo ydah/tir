@@ -243,7 +243,7 @@ struct Usage {
             "費用を", "交通費を", "旅費を", "出張費を", "経費を", "料金を", "料金の", "運賃を", "代金を", "会計を",
             "たくしーだいの", "こうつうひの", "けいひの", "タクシー代の", "交通費の", "経費の",
         ])
-        prefer("かけ", "掛け", after: ["かべにえを", "壁に絵を"], endings: ichidan)
+        prefer("かけ", "掛け", after: ["かべにえを", "壁に絵を", "かべにしゃしんを", "壁に写真を"], endings: ichidan)
         prefer("か", "描", after: [
             "けしきを", "ずけいを", "えを", "えんを", "いらすとを", "ちずを", "せんを", "にがおえを",
             "景色を", "図形を", "絵を", "円を", "イラストを", "地図を", "線を", "似顔絵を",
@@ -530,7 +530,8 @@ struct Usage {
         prefer("けいほう", "刑法", before: legalStudy)
         prefer("けいほう", "刑法", before: ["のこうぎ"], atPhraseEnd: true)
         prefer("きしゃ", "汽車", after: ["じょうき", "蒸気"],
-               before: ["にのっ", "にのる", "にのり", "がけむり", "がせんろ", "がほーむ", "のきてき"])
+               before: ["にのっ", "にのる", "にのり", "がけむり", "がせんろ", "がほーむ", "のきてき",
+                        "でたびを", "でりょこうし", "でりょこうす"])
         prefer("しじ", "支持", before: ["をあつめ", "をうしな", "をひろげ"])
         prefer("しじ", "支持", after: ["しみんの", "ゆうけんしゃの", "こくみんの", "とういんの", "せろんの",
                                          "市民の", "有権者の", "国民の", "党員の", "世論の"],
@@ -557,7 +558,9 @@ struct Usage {
         ], before: ["ぼうしざい", "ひまく"])
         prefer("じしん", "地震", before: [
             "でいえが", "でたなが", "でたてもの", "でつなみ", "でていでん", "にそな", "にはそな",
+            "でかべがくず", "でかべがたお", "でかべにひびが",
         ])
+        prefer("ひび", "ひび", before: ["がはいる", "がはいっ", "がはいり", "がはいらな", "がはいらず"])
         prefer("じしん", "自信", before: ["がつい", "がつく", "がつき", "をふかめ", "をとりもど"])
         prefer("こうせい", "校正", after: [
             "げらを", "げんこうを", "しょこうを", "ゲラを", "原稿を", "初稿を",
@@ -642,6 +645,7 @@ struct Usage {
             "げんこうを", "めいぼを", "げんぶんを", "原稿を", "名簿を", "原文を",
             "こたえを", "のーとに", "答えを", "ノートに",
         ], endings: godanS)
+        prefer("うつ", "移", after: ["へやを", "部屋を"], endings: godanR)
         prefer("うつ", "映", after: [
             "えいぞうを", "がめんに", "てれびに", "すくりーんに", "かがみに",
             "映像を", "画面に", "テレビに", "スクリーンに", "鏡に",
@@ -685,7 +689,8 @@ struct Usage {
         prefer("た", "経", after: elapsedTime, endings: ["つ", "ち", "てば"])
         prefer("たっ", "経っ", after: elapsedTime, before: ["た", "て"], requireBoth: true)
         prefer("とし", "年", before: ["がたつ", "がたって", "がたった"])
-        let vacancies = ["せきが", "くうせきが", "すぺーすが", "わくが", "席が", "空席が", "スペースが", "枠が"]
+        let vacancies = ["せきが", "くうせきが", "すぺーすが", "わくが", "ちゅうしゃじょうが",
+                         "席が", "空席が", "スペースが", "枠が", "駐車場が"]
         prefer("あ", "空", after: vacancies, endings: ["く", "き", "けば"])
         prefer("あか", "空か", after: vacancies, before: ["ない", "なかった", "ず"], requireBoth: true)
         prefer("あい", "空い", after: vacancies, before: ["た", "て"], requireBoth: true)
@@ -794,7 +799,9 @@ struct Usage {
         prefer("はな", "放", after: ["きんぎょを", "とりを", "さかなを", "金魚を", "鳥を", "魚を"], endings: godanS)
         prefer("さ", "差", after: ["からひが", "ひが", "ひざしが", "ひかりが", "にしびが", "日が", "日差しが", "光が", "西日が"], endings: godanS)
         prefer("さ", "挿", after: ["はなを", "ぷらぐを", "花を", "プラグを"], endings: godanS)
-        prefer("のぼ", "上", after: ["かいだんを", "階段を"], endings: godanR)
+        let steps = ["かいだんを", "いしだんを", "階段を", "石段を"]
+        prefer("のぼ", "上", after: steps, endings: godanR)
+        prefer("おり", "下り", after: steps + ["さかを", "さかみちを", "坂を", "坂道を"], endings: ichidan)
         prefer("ひ", "弾", after: ["ぎたーを", "ぴあのを", "がっきを", "ギターを", "ピアノを", "楽器を"], endings: godanK)
         prefer("かいそう", "回想", after: ["かこを", "むかしを", "おもいでを", "過去を", "昔を", "思い出を"])
         prefer("かいだん", "怪談", before: ["をき", "をかた", "ばなし"])
@@ -868,6 +875,8 @@ struct Usage {
         prefer("ま", "ま", after: ["しゅしを", "たねを", "みずを", "しおを", "種子を", "種を", "水を", "塩を"], endings: godanK)
         prefer("はか", "量", after: ["おもさを", "じゅうりょうを", "重さを", "重量を"], endings: godanR)
         prefer("つぼみ", "つぼみ", before: ["をつむ", "をつみ", "をつん", "がひら", "がふくら"])
+        prefer("やおや", "八百屋", after: ["きんじょの", "えきまえの", "近所の", "駅前の"],
+               before: godanR.map { "によ" + $0 }, requireBoth: true, orAtPhraseStart: true)
         prefer("よ", "寄", after: [
             "ほんやに", "みせに", "きっさてんに", "こんびにに", "としょかんに",
             "本屋に", "店に", "喫茶店に", "コンビニに", "図書館に",
@@ -885,7 +894,6 @@ struct Usage {
         prefer("う", "打", after: ["たいこを", "どらむを", "だがっきを", "太鼓を", "ドラムを", "打楽器を"], endings: godanT)
         prefer("さ", "割", after: ["じかんを", "じんいんを", "しきんを", "時間を", "人員を", "資金を"], endings: godanK)
         prefer("つけ", "漬け", after: ["はくさいを", "きゅうりを", "たくあんを", "うめを", "白菜を", "胡瓜を", "たくあんを", "梅を"], endings: ichidan)
-        prefer("おり", "下り", after: ["かいだんを", "さかを", "さかみちを", "階段を", "坂を", "坂道を"], endings: ichidan)
         prefer("すわ", "据わ", after: ["くびが", "きもが", "首が", "肝が"], endings: godanR)
         prefer("みつばち", "蜜蜂", before: ["がさす", "がさし", "がささ"])
         prefer("さ", "刺", after: [
@@ -950,9 +958,17 @@ struct Usage {
         prefer("すわ", "据わ", after: ["こしが", "こしの", "腰が", "腰の"], endings: godanR)
         prefer("ふ", "降", after: ["あられが", "ひょうが", "みぞれが", "霰が", "雹が", "霙が"], endings: godanR)
         prefer("きせい", "帰省", after: ["ねんまつに", "しょうがつに", "年末に", "正月に"], before: ["す", "し", "でき"], requireBoth: true)
+        prefer("こしょう", "こしょう", before: ["をふる"], atPhraseEnd: true)
+        prefer("こしょう", "こしょう", before: ["をふりま", "をふった", "をふって", "をふると", "をかけ"])
         let foodsWithSauce = ["にく", "さかな", "やさい", "ぎょうざ", "しゃぶしゃぶ"]
         prefer("たれ", "タレ", before: ["であえ", "をかけ", "につけ", "をからめ", "をぬ"] +
                foodsWithSauce.map { "は" + $0 + "にあ" })
+        prefer("はんきゅう", "半休", before: [
+            "をとる", "をとっ", "をとりた", "をとります", "をとりまし", "をとりませ",
+            "をとろう", "をとらな", "をとれた", "をとれば", "をとれな",
+            "をもら", "をしゅとく", "をしんせい",
+        ])
+        prefer("はんきゅう", "半球", before: ["のたいせき", "のはんけい", "のひょうめんせき"])
         let availableTimes = ["ごぜん", "ごご", "ゆうがた", "あした", "きょう", "午前", "午後", "夕方", "明日", "今日"]
         let handAvailability = availableTimes.flatMap { time in
             ["なら", "は", "には"].flatMap { particle in ["てが", "手が"].map { time + particle + $0 } }
@@ -987,6 +1003,8 @@ struct Usage {
         prefer("くも", "クモ", after: ["てんじょうに", "かべに", "すみっこに", "天井に", "壁に", "隅っこに"],
                before: ["がいる", "がいた", "がいっぱいいる"], requireBoth: true)
         prefer("くも", "クモ", before: ["がすをは", "がすをつく", "がいとをは", "のすをと"])
+        let legCounts = ["なんぼん", "はっぽん"].flatMap { ["のあしは" + $0, "のあしが" + $0] }
+        prefer("くも", "蜘蛛", before: ["のあしのかず", "のあしをかぞ"] + legCounts)
         let spiders = ["くもが", "くもの", "クモが", "クモの", "蜘蛛が", "蜘蛛の"]
         prefer("す", "巣", after: spiders, before: ["をは", "をつく"], requireBoth: true)
         prefer("は", "張", after: spiders.map { $0 + "すを" } + ["巣を"], endings: godanR)
@@ -998,6 +1016,9 @@ struct Usage {
         prefer("じしん", "地震", after: ["ゆうべの", "さくやの", "きのうの", "けさの", "昨夜の", "昨日の", "今朝の"],
                before: ["でおき", "でめがさめ", "でゆれ", "でねむれ", "でとびおき"], requireBoth: true)
         prefer("さけ", "鮭", before: ["をやく", "をやい", "をほぐ", "のきりみ", "をむす", "をさば"])
+        let bearingFruit = ["にみがな", "にみがみの", "にみをみの"]
+        prefer("き", "木", before: bearingFruit)
+        prefer("かきのき", "柿の木", before: bearingFruit)
         prefer("み", "実", before: ["がなる", "がなっ", "がなり", "がみの", "をみの", "をしゅうかく"])
         prefer("かき", "牡蠣", before: ["をからごと", "をむきみ", "のむきみ", "をなまでたべ"])
         prefer("や", "焼", after: ["からごと", "殻ごと", "かわごと", "皮ごと"], endings: godanK)
