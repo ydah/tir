@@ -89,6 +89,118 @@ import TirCore
     #expect(session.marked != "today")
 }
 
+@Test(arguments: [false, true], [Key.escape, .backspace])
+func cancellingSuggestionsRestoresTheSelectedConversionPage(live: Bool, cancel: Key) {
+    var session = Composition(engine: Engine(), live: live)
+    let raw = "hashi"
+    session.handle(.text(raw))
+    let choices = (1...12).map { "候補\($0)" }
+    let candidates = choices.map { Candidate(segments: [Segment(raw: raw, text: $0)], cost: 0) }
+    session.offer(candidates, generation: session.generation)
+    session.handle(.space)
+    session.handle(.pageDown)
+    session.handle(.down)
+    #expect(session.marked == "候補11")
+
+    let generation = session.generation
+    session.suggest(["Chopsticks"], generation: generation)
+    session.suggest(["A pair of chopsticks"], generation: generation)
+    #expect(session.marked == "A pair of chopsticks")
+    #expect(session.handle(cancel) == "")
+    session.suggest(["Old response"], generation: generation)
+    #expect(session.choices == choices)
+    #expect(session.marked == "候補11")
+
+    var page = session
+    #expect(page.handle(.text("1")) == "候補10")
+    #expect(session.handle(.enter) == "候補11")
+}
+
+@Test func cancellingSuggestionsRestoresScriptConversion() {
+    for (n, expected) in [(6, "かん"), (7, "カン"), (8, "ｶﾝ"), (9, "ｋａｎ"), (10, "kan")] {
+        var session = Composition(engine: Engine())
+        session.handle(.text("kan"))
+        session.handle(.function(n))
+        session.suggest(["can"], generation: session.generation)
+        #expect(session.handle(.escape) == "")
+        #expect(session.choices == [expected])
+        #expect(session.handle(.enter) == expected)
+    }
+}
+
+@Test func cancellingSuggestionsRestoresTheEditedSegment() {
+    var session = Composition(engine: Engine())
+    session.restore("kyouha")
+    session.handle(.right)
+    session.handle(.function(7))
+    session.suggest(["Today"], generation: session.generation)
+    #expect(session.handle(.backspace) == "")
+    #expect(session.choices == ["ハ"])
+    #expect(session.highlight == NSRange(location: 2, length: 1))
+    #expect(session.handle(.enter) == "今日ハ")
+}
+
+@Test(arguments: [false, true])
+func cancellingSuggestionsDuringTypingKeepsTyping(live: Bool) {
+    var session = Composition(engine: Engine(), live: live)
+    session.handle(.text("kyou"))
+    session.suggest(["Today"], generation: session.generation)
+    #expect(session.handle(.escape) == "")
+    #expect(session.choices.isEmpty)
+    #expect(session.handle(.enter) == (live ? "今日" : "きょう"))
+}
+
+@Test func suggestionCancellationDoesNotRestoreDiscardedCandidates() {
+    var session = Composition(engine: Engine(), live: true)
+    session.handle(.text("hashi"))
+    let candidates = ["橋", "個人用の候補"].map {
+        Candidate(segments: [Segment(raw: "hashi", text: $0)], cost: 0)
+    }
+    session.offer(candidates, generation: session.generation)
+    session.handle(.space)
+    session.handle(.down)
+    let generation = session.generation
+    session.suggest(["Bridge"], generation: generation)
+
+    var typing = session
+    #expect(typing.handle(.text("a")) == "Bridge")
+    typing.suggest(["Old response"], generation: generation)
+    #expect(typing.handle(.escape) == "")
+    #expect(typing.raw.isEmpty)
+
+    var userChoice = session
+    userChoice.handle(.function(7))
+    #expect(userChoice.handle(.escape) == "")
+    #expect(userChoice.choices.isEmpty)
+    #expect(userChoice.handle(.enter) == "橋")
+
+    var segmentEdit = session
+    segmentEdit.handle(.left)
+    #expect(segmentEdit.handle(.escape) == "")
+    #expect(segmentEdit.choices.isEmpty)
+    #expect(segmentEdit.handle(.enter) == "橋")
+
+    _ = session.discardPersonalization()
+    session.suggest(["Old response"], generation: generation)
+    #expect(session.handle(.escape) == "")
+    #expect(session.choices.isEmpty)
+    #expect(session.handle(.enter) == "橋")
+}
+
+@Test func cancellingProofreadingKeepsItsExistingBehavior() {
+    var session = Composition(engine: Engine())
+    session.restore("hello", undo: false)
+    session.suggest(["Hello"], generation: session.generation)
+    #expect(session.marked == "Hello")
+    var backspace = session
+    #expect(backspace.handle(.backspace) == "")
+    #expect(backspace.raw == "hello")
+    #expect(backspace.choices.isEmpty)
+    session.cancelRestore()
+    #expect(session.raw.isEmpty)
+    #expect(session.choices.isEmpty)
+}
+
 @Test func delayedResultsWaitForSpaceAndPreferencesAffectTheirOrder() {
     var session = Composition(engine: Engine())
     session.handle(.text("hashi"))
