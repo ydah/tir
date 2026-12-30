@@ -630,8 +630,25 @@ public struct Composition: Sendable {
         return ""
     }
 
+    private static let symbolChoices = [
+        "やじるし": ["→", "←", "↑", "↓", "⇒", "⇔"],
+        "ほし": ["☆", "★"],
+        "こめじるし": ["※"],
+        "ちぇっく": ["✓", "☑"],
+        "はーと": ["♡", "♥"],
+        "まる": ["○", "●", "◎"],
+        "さんかく": ["△", "▲", "▽", "▼"],
+        "えもじ": ["😊", "👍", "🎉", "🙇", "👏"],
+        "えがお": ["😊"],
+        "いいね": ["👍"],
+        "おじぎ": ["🙇"],
+        "はくしゅ": ["👏"],
+    ]
+
     private mutating func choose() {
-        var values = (Self.calendarChoices(engine.reading(raw)) + Self.numberChoices(raw))
+        let reading = engine.reading(raw)
+        let symbols = Self.symbolChoices[reading] ?? []
+        var values = (Self.calendarChoices(reading) + Self.numberChoices(raw) + symbols)
             .filter { $0 != paths.first?.text }
         if let phrase = Self.phraseChoice(raw), !paths.contains(where: { $0.text == phrase }) {
             values.append(phrase)
