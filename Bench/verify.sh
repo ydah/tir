@@ -17,6 +17,9 @@ test "$("$dev" type 3.14desu)" = "3.14です
 3.14です"
 test "$("$dev" type --live z.)" = "…
 …"
+test "$("$dev" convert ZK | head -1)" = "ZK"
+test "$("$dev" type --live zlibwoyomu)" = "zlibを読む
+zlibを読む"
 test "$("$dev" convert 1234567 | sed -n '2p')" = "1,234,567"
 test "$("$dev" convert 2026-12-30 | sed -n '2p')" = "2026年12月30日"
 test "$("$dev" convert yajirushi | sed -n '2p')" = "→"
@@ -36,6 +39,12 @@ if test -f Data/dictionary.bin; then
     test "$("$dev" convert gennin | head -2)" = "原因
 現任"
     test "$("$dev" convert genninsha | head -1)" = "現任者"
+    test "$("$dev" type --live genninshakenshuu)" = "現任者研修
+現任者研修"
+    "$dev" convert kanni | grep -Fxq '簡易'
+    "$dev" convert tenninsandesu | grep -Fxq '店員さんです'
+    test "$("$dev" type --live honwoz.)" = "本を…
+本を…"
     "$dev" convert gohenshinarigatougozaimasu | grep -Fxq 'ご返信ありがとうございます'
     "$dev" convert gokakuninyoroshikuonegaishimasu | grep -Fxq 'ご確認よろしくお願いします'
     "$dev" type --live kyouhaasakaratenkigayokattanodechikakunokouenmadeittekoushounitsuitehanashita \
