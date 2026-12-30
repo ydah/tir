@@ -42,6 +42,69 @@ private struct Fixed: Converter {
     #expect(session.marked == "箸は")
 }
 
+@Test func standalonePreferenceDoesNotOverridePhraseConversion() throws {
+    let engine = try previewEngine("""
+    かみがた\t0\t0\t300\t髪型
+    よやく\t0\t0\t300\t予約
+    の\t0\t0\t300\tの
+    じかん\t0\t0\t300\t時間
+    を\t0\t0\t300\tを
+    よて\t0\t0\t300\t予定
+    よてい\t0\t0\t300\t予定
+    かえる\t0\t0\t300\t変える
+    かえる\t0\t0\t800\t帰る
+    """)
+    let data = Data("""
+        [
+            {"raw":"kaeru","text":"帰る","context":"家に"},
+            {"raw":"kamigatawokaeru","text":"髪型を変える"},
+            {"raw":"yoyakunojikanwokaeru","text":"予約の時間を変える"}
+        ]
+        """.utf8)
+    let examples = try JSONDecoder().decode([Example].self, from: data)
+    let baseline = Replay.measure(examples, engine: engine, learn: false)
+    let learned = Replay.measure(examples, engine: engine, learn: true)
+    #expect(baseline.corrections == 0)
+    #expect(learned.corrections == baseline.corrections)
+    #expect(learned.misses == 0)
+
+    let preferences = Replay.rebuild(Array(examples.prefix(1)))
+    for live in [false, true] {
+        for (raw, preferred) in [
+            ("kamigatawokaeru", "髪型を変える"),
+            ("yoyakunojikanwokaeru", "予約の時間を変える"),
+        ] {
+            var session = Composition(engine: engine, live: live)
+            session.preferences = preferences
+            for character in raw { session.handle(.text(String(character))) }
+            if live { #expect(session.marked == preferred) }
+            session.handle(.space)
+            #expect(session.handle(.enter) == preferred)
+        }
+
+        var session = Composition(engine: engine, live: live)
+        #expect(engine.candidates("kaeru", context: "予定を").first?.text == "変える")
+        session.context = "予定を"
+        session.preferences = preferences
+        session.handle(.text("kaeru"))
+        session.handle(.space)
+        #expect(session.handle(.enter) == "帰る")
+        session.context = ""
+        session.preferences = Replay.rebuild(Array(repeating: examples[0], count: 4))
+        session.handle(.text("kamigatawokaeru"))
+        session.handle(.space)
+        #expect(session.handle(.enter) == "髪型を帰る")
+    }
+
+    for saved in [preferences, ["kaeruyotei": ["帰る予定": 800]]] {
+        var session = Composition(engine: engine, live: true)
+        session.preferences = saved
+        session.handle(.text("kamigatawokaeruyote"))
+        session.handle(.text("i"))
+        #expect(session.marked == "髪型を変える予定")
+    }
+}
+
 @Test(arguments: [false, true])
 func savedWholeInputPreferenceRecallsLaterPageBeforeIdleSearch(live: Bool) throws {
     let engine = Engine()
