@@ -9,6 +9,7 @@ public enum Key: Equatable, Sendable {
 public struct Composition: Sendable {
     public static let pageSize = 9
     public static let searchLimit = 8 * pageSize
+    private static let autoCommitLength = 64
 
     private enum Phase: Equatable {
         case direct, typing, editingKeys(Int), choosing(generatedCount: Int), suggesting, editing(Int)
@@ -23,7 +24,9 @@ public struct Composition: Sendable {
     private var paths: [Candidate] = [] {
         didSet { previewSearch = nil }
     }
-    private var previewSearch: (input: String, originalContext: String, prefix: [Segment])?
+    private var previewSearch: (
+        input: String, originalContext: String, prefix: [Segment], graph: Engine.CandidateGraph?
+    )?
     private var deferred: (candidates: [Candidate], changedBoundaries: Bool)?
     private var stableCount = 0
     private var preview = Preview.whole {
@@ -191,9 +194,14 @@ public struct Composition: Sendable {
     }
     public var candidates: [Candidate] {
         guard let search = previewSearch else { return paths }
-        var cachedLookups = lookups
-        let results = engine.candidates(search.input, context: search.originalContext, limit: Self.pageSize,
+        let results: [Candidate]
+        if let graph = search.graph {
+            results = engine.candidates(graph, limit: Self.pageSize)
+        } else {
+            var cachedLookups = lookups
+            results = engine.candidates(search.input, context: search.originalContext, limit: Self.pageSize,
                                         lookups: &cachedLookups)
+        }
         return results.isEmpty ? paths : Self.prepending(search.prefix, to: results)
     }
 
@@ -291,9 +299,14 @@ public struct Composition: Sendable {
         paths.insert(paths.remove(at: index), at: 0)
     }
 
-    private mutating func ranked(_ input: String, context: String? = nil, limit: Int = Self.pageSize) -> [Candidate] {
+    private mutating func ranked(_ input: String, context: String? = nil, limit: Int = Self.pageSize,
+                                 graph: Engine.CandidateGraph? = nil) -> [Candidate] {
         let context = context ?? self.context
-        let results = engine.candidates(input, context: context, limit: limit, lookups: &lookups)
+        let results = if let graph {
+            engine.candidates(graph, limit: limit)
+        } else {
+            engine.candidates(input, context: context, limit: limit, lookups: &lookups)
+        }
         if results.isEmpty {
             return [Candidate(segments: [Segment(raw: input, text: engine.reading(input))], cost: 0)]
         }
@@ -320,9 +333,12 @@ public struct Composition: Sendable {
     private mutating func refreshPreview(_ input: String, prefix: [Segment] = []) {
         let defersCandidates = !eagerPreviewCandidates && preferences.isEmpty && corrections.isEmpty
         let preceding = prefix.reduce(into: context) { $0 += $1.text }
-        let results = ranked(input, context: preceding, limit: defersCandidates ? 1 : Self.pageSize)
+        previewSearch = nil
+        let graph = defersCandidates && input.count <= Self.autoCommitLength
+            ? engine.candidateGraph(input, context: preceding, lookups: &lookups) : nil
+        let results = ranked(input, context: preceding, limit: defersCandidates ? 1 : Self.pageSize, graph: graph)
         paths = prefix.isEmpty ? results : promoted(Self.prepending(prefix, to: results))
-        if defersCandidates { previewSearch = (input, preceding, prefix) }
+        if defersCandidates { previewSearch = (input, preceding, prefix, graph) }
     }
 
     private mutating func appendEnglishPunctuation(_ punctuation: String) -> Bool {
@@ -447,7 +463,7 @@ public struct Composition: Sendable {
         }
 
         let length = raw.count
-        let shouldAutoCommit = autoCommit && length >= 64
+        let shouldAutoCommit = autoCommit && length >= Self.autoCommitLength
         let atLimit = length >= Engine.conversionLimit
         let canRestoreWhole = !atLimit && (engine.hasUserEntries || !preferences.isEmpty || !corrections.isEmpty)
         var offeredBoundary = false

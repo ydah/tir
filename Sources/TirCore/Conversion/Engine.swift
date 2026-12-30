@@ -132,7 +132,7 @@ public struct Engine: Converter {
         return englishWords[keys] != nil || englishPrefixes.contains(keys)
     }
 
-    private struct Edge {
+    fileprivate struct Edge: Sendable {
         let end: Int
         var word: Word
 
@@ -1069,8 +1069,24 @@ public struct Engine: Converter {
 
     func candidates(_ input: String, context: String, limit: Int, lookups: inout Mozc.Lookups?) -> [Candidate] {
         guard !input.isEmpty, limit > 0 else { return [] }
+        return candidates(candidateGraph(input, context: context, lookups: &lookups), limit: limit)
+    }
+
+    struct CandidateGraph: Sendable {
+        fileprivate let input: String
+        fileprivate let edges: [[Edge]]
+    }
+
+    func candidateGraph(_ input: String, context: String, lookups: inout Mozc.Lookups?) -> CandidateGraph {
         let (_, graph) = edges(input, context: context, reachableOnly: true, lookups: &lookups)
+        return CandidateGraph(input: input, edges: graph)
+    }
+
+    func candidates(_ candidateGraph: CandidateGraph, limit: Int) -> [Candidate] {
+        let input = candidateGraph.input
+        let graph = candidateGraph.edges
         let end = graph.count
+        guard end > 0, limit > 0 else { return [] }
 
         struct Key: Hashable {
             let position: Int
