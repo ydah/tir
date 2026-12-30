@@ -1029,17 +1029,20 @@ public struct Composition: Sendable {
                 let followsParticle = particle.map { tail.dropFirst($0.count).first != "ー" } ?? false
                 let parts = first.segments
                 guard tail.allSatisfy({ !$0.isASCII || "!?".contains($0) }) else { return [] }
+                func suffixText(in parts: [Segment]) -> String? {
+                    for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
+                        let suffix = parts[i...]
+                        if engine.reading(suffix.map(\.raw).joined()) == tail {
+                            return suffix.map(\.text).joined()
+                        }
+                    }
+                    return nil
+                }
                 if followsParticle || tail.wholeMatch(of: /[。、！？!?]+/) != nil {
                     if let duration = tail.prefixMatch(of: /(.+?)っ?[ふぷ]んかん/),
                        Engine.dateNumbers[String(duration.1)] != nil { return [] }
                     if first.text == reading { return times.map { $0 + tail } }
-                    for i in parts.indices.dropFirst() where tail.hasPrefix(parts[i].text) {
-                        let suffix = parts[i...]
-                        if engine.reading(suffix.map(\.raw).joined()) == tail {
-                            let text = suffix.map(\.text).joined()
-                            return times.map { $0 + text }
-                        }
-                    }
+                    if let text = suffixText(in: parts) { return times.map { $0 + text } }
                 }
                 // A minute reading can split the next word, as in 3時に噴水.
                 if kana[..<end].hasSuffix("じにふん"), parts.indices.dropFirst().contains(where: { i in
@@ -1054,6 +1057,8 @@ public struct Composition: Sendable {
                     }
                     return wordReading.hasPrefix("ふん") && wordReading.count > 2
                         && engine.reading(parts[i...].map(\.raw).joined()) == kana[marker.range.lowerBound...]
+                }), !followsParticle || !paths.prefix(Self.pageSize).dropFirst().contains(where: {
+                    suffixText(in: $0.segments) != nil
                 }) { continue }
                 return []
             }

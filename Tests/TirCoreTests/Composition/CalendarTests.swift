@@ -278,4 +278,17 @@ func calendarChoicesPreserveWordsAfterAnHourParticle(live: Bool) throws {
         #expect(session.choices.first?.hasSuffix(suffix) == true, Comment(rawValue: keys))
         #expect(!session.choices.contains { $0.hasPrefix("15:00") }, Comment(rawValue: keys))
     }
+
+    var ambiguous = Composition(engine: engine, live: live)
+    ambiguous.handle(.text("gogosanjinifuntoutsu"))
+    let prefix = [Segment(raw: "gogosanji", text: "午後三時"), Segment(raw: "ni", text: "に")]
+    let hour = Candidate(segments: prefix + [
+        Segment(raw: "funtou", text: "奮闘"), Segment(raw: "tsu", text: "つ"),
+    ], cost: 0)
+    let minute = Candidate(segments: prefix + [
+        Segment(raw: "fun", text: "分"), Segment(raw: "to", text: "と"), Segment(raw: "utsu", text: "打つ"),
+    ], cost: 1)
+    ambiguous.offer([hour, minute], generation: ambiguous.generation)
+    ambiguous.handle(.space)
+    #expect(Array(ambiguous.choices.prefix(2)) == [hour.text, minute.text])
 }
