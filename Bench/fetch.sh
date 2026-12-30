@@ -23,7 +23,9 @@ jq -es '
     else error("Expected 931 valid MCK-Bench items") end
     | if length == 400 then . else error("Expected 400 MCK-Bench sets") end
 ' "$tmp/items.jsonl" > "$tmp/mck.json"
-printf '%s  %s\n' e80cfc8499f9bc64b027dc8560c42ca602e4bc7b8ed32ad8eaea69378451f126 "$tmp/items.jsonl" \
+printf '%s  %s\n' \
+    e80cfc8499f9bc64b027dc8560c42ca602e4bc7b8ed32ad8eaea69378451f126 "$tmp/items.jsonl" \
+    e9eb668fd6aa14b1e26436f429b5550108af0a1dfd443b8cea0bcb3ab3028fca "$tmp/ajimee.json" \
     | shasum -a 256 -c --quiet
 
 mv "$tmp/ajimee.json" "$tmp/mck.json" data/
