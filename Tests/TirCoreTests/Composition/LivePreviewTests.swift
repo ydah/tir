@@ -570,3 +570,50 @@ func livePreviewConnectsAVerbToItsPrecedingParticle(eager: Bool) throws {
     #expect(session.candidates.first?.text == session.marked)
     #expect(session.handle(.enter) == "本を読んできた")
 }
+
+@Test(arguments: [("あ", "", ""), ("が", "。", "。"), ("か\u{3099}", ".", "。")], [false, true])
+func openingLiveChoicesKeepsTheDictionaryWordWrittenInKana(
+    spelling: (start: String, punctuation: String, readingPunctuation: String), idleSearch: Bool
+) throws {
+    let input = spelling.start + "ったかい" + spelling.punctuation
+    let reading = spelling.start + "ったかい" + spelling.readingPunctuation
+    let preview = spelling.start + "っ高い" + spelling.readingPunctuation
+    let engine = try previewEngine("""
+    \(spelling.start)\t0\t0\t300\t\(spelling.start)
+    \(spelling.start)っ\t0\t0\t300\t\(spelling.start)っ
+    た\t0\t0\t300\tた
+    か\t0\t0\t300\tか
+    たかい\t0\t0\t300\t高い
+    \(reading)\t0\t0\t100\t\(input)
+    """)
+    for key in [Key.space, .up, .down] {
+        var session = Composition(engine: engine, live: true, autoCommit: false)
+        for character in input { #expect(session.handle(.text(String(character))) == "") }
+        #expect(session.marked == preview)
+        if idleSearch { session.offer(engine.candidates(input, limit: 1), generation: session.generation) }
+
+        #expect(session.handle(key) == "")
+        #expect(session.choices.first == input)
+        #expect(session.choices.prefix(Composition.pageSize).contains(preview))
+        #expect(session.handle(.enter) == input)
+    }
+}
+
+@Test(arguments: [false, true])
+func openingLiveChoicesKeepsThePreviewWhenLiteralKanaIsAFallback(registered: Bool) throws {
+    let input = "あったかい", preview = "あっ高い"
+    let engine = try previewEngine("""
+    あ\t0\t0\t300\tあ
+    あっ\t0\t0\t300\tあっ
+    た\t0\t0\t300\tた
+    か\t0\t0\t300\tか
+    たかい\t0\t0\t24500\t高い
+    あったかい\t0\t0\t60000\tあったかい
+    """, connections: "1\n10000\n", userWords: registered ? "\(input)\t\(input)\n" : nil)
+    var session = Composition(engine: engine, live: true, autoCommit: false)
+    for character in input { #expect(session.handle(.text(String(character))) == "") }
+    #expect(session.marked == (registered ? input : preview))
+    #expect(engine.candidates(input).first?.text == input)
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.first == (registered ? input : preview))
+}
