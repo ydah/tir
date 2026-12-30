@@ -34,7 +34,7 @@ extension Composition {
         return minutes
     }()
 
-    private static func clockChoices(_ reading: String) -> [String] {
+    static func clockChoices(_ reading: String) -> [String] {
         if let time = Engine.numericTime(reading), time.end == reading.utf8.count {
             return ["\(time.hour)時\(time.minute)分"]
         }

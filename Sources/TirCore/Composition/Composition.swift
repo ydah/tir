@@ -947,8 +947,12 @@ public struct Composition: Sendable {
 
     private mutating func choose() {
         let reading = engine.reading(raw)
+        var calendar = Self.calendarChoices(reading)
+        if calendar.isEmpty, let prefix = raw.prefixMatch(of: /(?i)gozenn?(?=[aiueoy])/) {
+            calendar = Self.clockChoices(engine.reading("gozen'" + raw[prefix.range.upperBound...]))
+        }
         let symbols = Self.symbolChoices[reading] ?? []
-        var values = (Self.calendarChoices(reading) + Self.numberChoices(raw) + symbols)
+        var values = (calendar + Self.numberChoices(raw) + symbols)
             .filter { $0 != paths.first?.text }
         if let phrase = Self.phraseChoice(raw), !paths.contains(where: { $0.text == phrase }) {
             values.append(phrase)
