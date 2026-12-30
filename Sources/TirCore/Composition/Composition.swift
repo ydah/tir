@@ -213,6 +213,12 @@ public struct Composition: Sendable {
                     || engine.registeredWords(for: part.raw).contains(part.text)
             }
         }
+        if stableCount == 0, belowCommitLimit, parts.count >= 2,
+           engine.hasPastNarrativePrefix(first, following: parts[1]),
+           !parts.contains(where: { $0.text.last.map { "。！？".contains($0) } == true }),
+           canHoldPrefix(parts[..<boundary]) {
+            return 0
+        }
         let productStart = word == 0 ? 0 : parts[..<word].lastIndex { $0.text == "。" }.map { $0 + 1 }
         if let productStart, productStart >= stableCount {
             let productOffset = parts[..<productStart].reduce(0) { $0 + $1.raw.count }

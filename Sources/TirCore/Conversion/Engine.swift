@@ -772,9 +772,16 @@ public struct Engine: Converter {
         }
     }
 
+    private static let pastNarrativePrefix = "きのうは"
+
+    func hasPastNarrativePrefix(_ word: Segment, following: Segment) -> Bool {
+        dictionary != nil && (word.text == "機能" || word.text == "昨日")
+            && reading(word.raw + following.raw).hasPrefix(Self.pastNarrativePrefix)
+    }
+
     private static func hasPastNarrative(_ kana: String) -> Bool {
-        guard kana.hasPrefix("きのうは") else { return false }
-        let clause = kana.dropFirst(4).prefix { !"。！？".contains($0) }
+        guard kana.hasPrefix(pastNarrativePrefix) else { return false }
+        let clause = kana.dropFirst(pastNarrativePrefix.count).prefix { !"。！？".contains($0) }
         let ending = ["ました", "でした", "だった", "かった"].first { clause.hasSuffix($0) }
         guard ending != nil || clause.hasSuffix("た") || clause.hasSuffix("んだ") || clause.hasSuffix("いだ") else { return false }
         let predicate = clause.dropLast(ending?.count ?? 1)
@@ -785,6 +792,7 @@ public struct Engine: Converter {
 
         for index in predicate.indices.dropFirst(2) {
             let tail = predicate[index...]
+            if ending == nil && tail == "にいっ" || ending == "ました" && tail == "にいき" { return true }
             let particleLength: Int
             if tail.hasPrefix("から") {
                 particleLength = 2
