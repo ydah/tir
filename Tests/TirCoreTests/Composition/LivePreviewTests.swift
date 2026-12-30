@@ -185,12 +185,12 @@ func livePreviewRevisesJapaneseForAnAmbiguousProductName(eager: Bool, idleSearch
     #expect(learned.marked == "位目を使う")
 }
 
-@Test(arguments: [2, 13])
-func livePreviewKeepsRepeatedProductNamesEditable(repetitions: Int) throws {
+@Test(arguments: [2, 13], [false, true])
+func livePreviewKeepsRepeatedProductNamesEditable(repetitions: Int, eager: Bool) throws {
     let engine = Engine()
     let input = String(repeating: "dockercomposewotsukau", count: repetitions)
     let expected = String(repeating: "Docker Composeを使う", count: repetitions)
-    var session = Composition(engine: engine, live: true)
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
     var committed = ""
     for key in input {
         let result = session.handle(.text(String(key)))

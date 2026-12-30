@@ -75,10 +75,10 @@ func productNamesInJapanese(keys: String, name: String) {
     #expect(session.handle(.enter) == keys)
 }
 
-@Test(arguments: [".", "。"])
-func capitalizedProductsInConsecutiveSentences(period: String) {
+@Test(arguments: [".", "。"], [false, true])
+func capitalizedProductsInConsecutiveSentences(period: String, eager: Bool) {
     let input = "GitHubActionswotsukau" + period + "ReactNativewotsukau" + period
-    var session = Composition(engine: Engine(), live: true)
+    var session = Composition(engine: Engine(), live: true, autoCommit: true, eagerPreviewCandidates: eager)
     for key in input { session.handle(.text(String(key))) }
     #expect(session.handle(.space) == "")
     #expect(session.candidates.first?.segments.map(\.raw).joined() == input)
@@ -148,6 +148,7 @@ func registeredProductsKeepSentenceAndCodePreviews(offerWhileTyping: Bool) throw
         if keys != expected {
             #expect(session.handle(.space) == "")
             #expect(session.candidates.first?.segments.map(\.raw).joined() == keys)
+            #expect(session.choices.contains("GitHub Actionsを使う。React Nativeを使う。"))
         }
         #expect(session.handle(.enter) == expected)
 
