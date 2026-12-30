@@ -267,6 +267,9 @@ func registeredIdentifiersStayEditable(fallback: Bool, preview: (offerWhileTypin
     let words = """
     User-ID\t利用者番号
     githubactions\t登録CI
+    zk\t登録略称
+    zkwokaku.rb\t登録名
+    zkwokaku.rbwoyomu\t登録全文
     user_id\t登録ID
     GitHubActionswotsukau.swift\t登録ファイル
     """
@@ -289,6 +292,13 @@ func registeredIdentifiersStayEditable(fallback: Bool, preview: (offerWhileTypin
         ("User-IDをyomu", "利用者番号を読む"),
         ("GitHubActionswotsukau()", "GitHubActionswotsukau()"),
         ("GitHubActionswotsukau.go", "GitHubActionswotsukau.go"),
+        ("githubactionswotsukau.go", "githubactionswotsukau.go"),
+        ("githubactionswotsukau.py", "githubactionswotsukau.py"),
+        ("ZKwoyomu", "登録略称を読む"),
+        ("ZKwoyomu.go", "ZKwoyomu.go"),
+        ("ZKwoyomu.rb", "ZKwoyomu.rb"),
+        ("ZKwokaku.rb", "登録名"),
+        ("ZKwokaku.rbwoyomu", "登録全文"),
         ("user_idwoyomu.go", "user_idwoyomu.go"),
         ("GitHubActionswotsukau.swift", "登録ファイル"),
         ("GitHubActionswotsukau.swiftwoyomu", "登録ファイルを読む"),
