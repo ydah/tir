@@ -187,6 +187,36 @@ func liveCandidatesReflectClippedPreviewsAndLaterReplacements(eager: Bool) {
     }
 }
 
+@Test(arguments: [false, true]) func automaticCommitKeepsTheSuffixContext(eager: Bool) throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    ほん\t0\t0\t300\t本
+    かぜ\t0\t0\t300\t風邪
+    しゃしん\t0\t0\t300\t写真
+    を\t0\t0\t300\tを
+    とっ\t0\t0\t300\t取っ
+    とっ\t0\t0\t500\t撮っ
+    た\t0\t0\t300\tた
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "1\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+    var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+
+    let input = String(repeating: "hon.", count: 11) + "kaze.shashinwototta"
+    let prefix = String(repeating: "本。", count: 11) + "風邪。写真を"
+    for key in input { #expect(session.handle(.text(String(key))) == "") }
+    #expect(session.marked == prefix + "撮った")
+    #expect(session.handle(.text(".")) == prefix)
+    #expect(session.context.isEmpty)
+    #expect(session.marked == "撮った。")
+    #expect(session.handle(.space) == "")
+    #expect(session.handle(.enter) == "撮った。")
+}
+
 @Test func pageNumbersSelectVisibleCandidate() {
     var session = Composition(engine: Engine())
     session.handle(.text("ka"))
