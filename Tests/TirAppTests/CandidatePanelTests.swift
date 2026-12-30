@@ -49,3 +49,24 @@ import TirCore
     #expect(size.width > 0 && size.width <= 320)
     #expect(size.height > 0 && size.height <= 240)
 }
+
+@Test @MainActor func proofreadingRowsLabelAndUnderlineBothChoices() throws {
+    var session = Composition(engine: Engine())
+    let original = "📎 I saw tje report. "
+    let correction = "📎 I saw the report. "
+    let opened = session.proofread(original, suggestions: [correction, original])
+    try #require(opened)
+    let rows = CandidatePanel.rows(session, width: 320,
+                                   notes: [correction: "校正案", original: "原文"], original: original)
+    let labels = rows.arrangedSubviews.compactMap { $0 as? NSTextField }
+    #expect(labels.map(\.stringValue) == ["1   \(correction)     校正案", "2   \(original)     原文"])
+    for (label, changedLetter) in zip(labels, ["h", "j"]) {
+        let text = label.attributedStringValue
+        let expected = (text.string as NSString).range(of: changedLetter)
+        try #require(expected.location != NSNotFound)
+        var actual = NSRange()
+        let style = text.attribute(.underlineStyle, at: expected.location, effectiveRange: &actual) as? Int
+        #expect(style == NSUnderlineStyle.thick.rawValue)
+        #expect(actual == expected)
+    }
+}

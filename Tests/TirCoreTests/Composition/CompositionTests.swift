@@ -239,6 +239,20 @@ func proofreadingUsesLiteralText(live: Bool, cancel: Key) {
     #expect(session.handle(.escape) == "gith")
 }
 
+@Test(arguments: [false, true], [Key.direct, .japanese])
+func switchingInputModeRestoresProofreadingOriginal(live: Bool, mode: Key) throws {
+    var session = Composition(engine: Engine(), live: live)
+    let original = "I saw teh report. "
+    let corrected = "I saw the report. "
+    let opened = session.proofread(original, suggestions: [corrected, original])
+    try #require(opened)
+    #expect(session.marked == corrected)
+    #expect(session.handle(mode) == original)
+    #expect(session.marked.isEmpty)
+    #expect(session.choices.isEmpty)
+    #expect(session.isDirect == (mode == .direct))
+}
+
 @Test func delayedResultsWaitForSpaceAndPreferencesAffectTheirOrder() {
     var session = Composition(engine: Engine())
     session.handle(.text("hashi"))
