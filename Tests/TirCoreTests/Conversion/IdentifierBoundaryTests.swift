@@ -118,6 +118,7 @@ func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Boo
     ちぇ\t0\t0\t100\tチェ
     はは\t0\t0\t100\t母
     いお\t0\t0\t100\tイオ
+    ねっと\t0\t0\t100\tネット
     じゃゔぁ\t0\t0\t100\tジャヴァ
     """)
     for (raw, expected) in [
@@ -126,6 +127,7 @@ func distinguishesJapaneseAfterPeriodFromFileSuffix(eager: Bool, idleSearch: Boo
         ("sakura.hhaha", "桜。っ母"),
         ("sakura.io", "桜。イオ"),
         ("sakura.iowoyomu", "桜。イオを読む"),
+        ("sakura.nettowoyomu", "桜。ネットを読む"),
         ("sakura.javawoyomu", "桜。ジャヴァを読む"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
@@ -250,6 +252,12 @@ func liveConversionRestoresCompletedFileNames(eager: Bool, idleSearch: Bool) thr
         ("app.javawoyomu", "app.javaを読む"),
         ("main.csswoyomu", "main.cssを読む"),
         ("main.htmlwoyomu", "main.htmlを読む"),
+        ("example.comwoyomu", "example.comを読む"),
+        ("github.orgwoyomu.", "github.orgを読む。"),
+        ("docs.example.devをyomu", "docs.example.devを読む"),
+        ("example.ioでyomu", "example.ioで読む"),
+        ("github-pages.co.jpwoyomu,", "github-pages.co.jpを読む、"),
+        ("sakura.netwoyomu", "sakura.netを読む"),
     ] {
         #expect(engine.candidates(raw).first?.text == expected)
         var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
