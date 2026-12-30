@@ -245,9 +245,9 @@ public struct Engine: Converter {
             || (length == 3 && next == "y" && nasalGlides[part] != nil)
     }
 
-    private func hasNasalContinuation(at start: Int, in keys: [Character], startingWith prefix: String = "",
-                                      allowPrefix: Bool = false, minimumSteps: Int = 4,
-                                      words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
+    private func hasWordContinuation(at start: Int, in keys: [Character], startingWith prefix: String = "",
+                                     allowPrefix: Bool = false, minimumSteps: Int = 4,
+                                     words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
         if !prefix.isEmpty {
             let matches = words(prefix)
             if minimumSteps == 0 && !matches.words.isEmpty { return true }
@@ -311,7 +311,7 @@ public struct Engine: Converter {
             lookups?.words(reading, in: dictionary) ?? dictionary.words(reading)
         }
         func continuesWord(_ reading: String, at end: Int) -> Bool {
-            hasNasalContinuation(at: end, in: keys, startingWith: reading,
+            hasWordContinuation(at: end, in: keys, startingWith: reading,
                                  allowPrefix: true, minimumSteps: 0, words: words)
         }
         func alreadySplit(at split: Int, from index: Int, offset: Int) -> Bool {
@@ -334,7 +334,7 @@ public struct Engine: Converter {
                 if part.utf8.allSatisfy({ $0 < 128 }) { break }
                 if steps >= 2, Self.isNasalBoundary(at: end, in: keys, part: part, length: length),
                    !words(kana + "ん").words.isEmpty, !alreadySplit(at: end + 1, from: index, offset: start),
-                   hasNasalContinuation(at: end + 1, in: keys, allowPrefix: true, words: words) {
+                   hasWordContinuation(at: end + 1, in: keys, allowPrefix: true, words: words) {
                     return index
                 }
                 if doubledOffsets.contains(end), steps >= 2, end == previous + 1,
@@ -533,7 +533,15 @@ public struct Engine: Converter {
                 let splitsMora: Bool
                 if ext.count == 1, firstSlash == nil {
                     let (mora, length) = romaji.step(keys, at: dot + 1, final: true)
-                    splitsMora = length > 1 || (mora == "っ" && japaneseReading(raw[..<dot]) != nil)
+                    let stem = raw[..<dot]
+                    let basename = String(stem)
+                    var followsHeader = ext == "h" && length > 1 && raw[end...].starts(with: "wo")
+                        && (Self.englishWords[basename]?.text == basename || japaneseReading(stem) == nil)
+                    if followsHeader, let dictionary {
+                        followsHeader = !hasWordContinuation(at: dot + 1 + length, in: keys, startingWith: mora,
+                                                             minimumSteps: 1, words: dictionary.words)
+                    }
+                    splitsMora = (length > 1 && !followsHeader) || (mora == "っ" && japaneseReading(stem) != nil)
                 } else {
                     splitsMora = false
                 }
@@ -1135,7 +1143,7 @@ public struct Engine: Converter {
         var nasalContinuations: [Int: Bool] = [:]
         func hasNasalContinuation(at start: Int, in keys: [Character], dictionary: Mozc) -> Bool {
             if let result = nasalContinuations[start] { return result }
-            let result = self.hasNasalContinuation(at: start, in: keys) { words($0, in: dictionary) }
+            let result = self.hasWordContinuation(at: start, in: keys) { words($0, in: dictionary) }
             nasalContinuations[start] = result
             return result
         }
