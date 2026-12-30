@@ -750,6 +750,22 @@ public struct Engine: Converter {
         "ゆうしょく": ("夕食", "は", .meal),
     ]
 
+    private static let writtenCauseCues = nounCues.values.compactMap { entry in
+        entry.cue == .cause ? entry.noun + entry.particle : nil
+    }
+
+    private static func followsWrittenCauseCue(_ context: String) -> Bool {
+        writtenCauseCues.contains { cue in
+            guard context.hasSuffix(cue) else { return false }
+            guard let previous = context.dropLast(cue.count).last?.unicodeScalars.first else { return true }
+            // shortcut: exclude attached words of the same script, revisit with written word boundaries.
+            if cue.unicodeScalars.first?.properties.isIdeographic == true {
+                return !previous.properties.isIdeographic && previous != "々"
+            }
+            return !(0x30A0...0x30FF).contains(previous.value)
+        }
+    }
+
     private func edges(_ input: String, context: String, reachableOnly: Bool = false,
                        lookups: inout Mozc.Lookups?) -> ([Character], [[Edge]]) {
         let raw = Array(input)
@@ -793,6 +809,9 @@ public struct Engine: Converter {
         var reachable = [Bool](repeating: !reachableOnly, count: n + 1)
         reachable[0] = true
         var cues: [Int: Cue] = [:]
+        if dictionary != nil, !context.isEmpty, keys.starts(with: "gennin"), Self.followsWrittenCauseCue(context) {
+            cues[0] = .cause
+        }
         func addLanguageCue(_ word: String, endingAt end: Int, in keys: [Character]) {
             guard dictionary != nil, end < keys.count, Self.programmingLanguages.contains(word),
                   user[word.lowercased()] == nil, user["no"] == nil, user["の"] == nil else { return }
