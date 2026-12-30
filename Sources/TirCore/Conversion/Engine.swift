@@ -173,9 +173,16 @@ public struct Engine: Converter {
             || (length == 3 && next == "y" && nasalGlides[part] != nil)
     }
 
-    private func hasNasalContinuation(at start: Int, in keys: [Character], allowPrefix: Bool = false,
-                                      minimumSteps: Int = 4, words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
-        var reading = ""
+    private func hasNasalContinuation(at start: Int, in keys: [Character], startingWith prefix: String = "",
+                                      allowPrefix: Bool = false, minimumSteps: Int = 4,
+                                      words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
+        if !prefix.isEmpty {
+            let matches = words(prefix)
+            if minimumSteps == 0 && !matches.words.isEmpty { return true }
+            guard matches.hasLonger else { return false }
+            if start == keys.count { return allowPrefix }
+        }
+        var reading = prefix
         var end = start
         var steps = 0
         while end < keys.count, end - start < 64 {
@@ -217,16 +224,23 @@ public struct Engine: Converter {
     }
 
     func previewNasalBoundary(in input: Substring, segments: ArraySlice<Segment>, before frozenEnd: Int,
-                              lookups: inout Mozc.Lookups?) -> Int? {
+                              lookups: inout Mozc.Lookups?, canHoldDoubledNasal: (ArraySlice<Segment>) -> Bool) -> Int? {
         guard let dictionary,
               input.utf8.contains(where: { $0 == UInt8(ascii: "n") || $0 == UInt8(ascii: "N") }) else { return nil }
         let raw = String(input)
         let keys = normalized(raw, characters: Array(raw))
+        let frozenOffset = segments[..<frozenEnd].reduce(0) { $0 + $1.raw.count }
+        let doubledOffsets = frozenOffset...(frozenOffset + 1)
         guard let lastNasal = keys.indices.dropFirst(2).dropLast().last(where: {
-            keys[$0] == "n" && keys[$0 - 1] != "n" && "aiueoy".contains(keys[$0 + 1])
+            keys[$0] == "n" && (keys[$0 - 1] != "n" || doubledOffsets.contains($0))
+                && "aiueoy".contains(keys[$0 + 1])
         }) else { return nil }
         func words(_ reading: String) -> (words: [Word], hasLonger: Bool) {
             lookups?.words(reading, in: dictionary) ?? dictionary.words(reading)
+        }
+        func continuesWord(_ reading: String, at end: Int) -> Bool {
+            hasNasalContinuation(at: end, in: keys, startingWith: reading,
+                                 allowPrefix: true, minimumSteps: 0, words: words)
         }
         func alreadySplit(at split: Int, from index: Int, offset: Int) -> Bool {
             var end = offset
@@ -241,6 +255,7 @@ public struct Engine: Converter {
             defer { start += segments[index].raw.count }
             var kana = ""
             var end = start
+            var previous = start
             var steps = 0
             while end <= lastNasal, end - start < 64 {
                 let (part, length) = romaji.step(keys, at: end, final: true)
@@ -250,7 +265,17 @@ public struct Engine: Converter {
                    hasNasalContinuation(at: end + 1, in: keys, allowPrefix: true, words: words) {
                     return index
                 }
+                if doubledOffsets.contains(end), steps >= 2, end == previous + 1,
+                   kana.hasSuffix("ん"), keys[previous] == "n", keys[end] == "n", length == 2,
+                   let (syllable, vowel) = Self.nasalVowels[keys[end + 1]], part == syllable,
+                   canHoldDoubledNasal(segments[index..<frozenEnd]),
+                   continuesWord(kana + syllable, at: end + length)
+                    || (romaji.step(keys, at: end + 1, final: true) == (vowel, 1)
+                        && continuesWord(kana + vowel, at: end + length)) {
+                    return index
+                }
                 kana += part
+                previous = end
                 end += length
                 steps += 1
             }

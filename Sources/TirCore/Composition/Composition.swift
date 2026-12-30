@@ -171,8 +171,15 @@ public struct Composition: Sendable {
             }
         }
         if deferred?.changedBoundaries != true {
+            let canHoldPrefix = raw.count < Self.autoCommitLength
             if let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
-                                                      before: boundary, lookups: &lookups) {
+                                                      before: boundary, lookups: &lookups,
+                                                      canHoldDoubledNasal: { [engine, preferences, corrections] prefix in
+                canHoldPrefix && !prefix.contains { part in
+                    preferences[part.raw]?[part.text] != nil || corrections.contains(part)
+                        || engine.registeredWords(for: part.raw).contains(part.text)
+                }
+            }) {
                 return nasal
             }
             let tail = parts[boundary...]
