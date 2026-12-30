@@ -1426,7 +1426,7 @@ public struct Engine: Converter {
                         lookups: inout Mozc.Lookups?) -> CandidateGraph {
         let (_, graph) = edges(input, context: context, reachableOnly: true, lookups: &lookups)
         var right = 0
-        if let preceding, let dictionary, dictionary.hasConnections,
+        if let preceding, preceding.text.last != "。", let dictionary, dictionary.hasConnections,
            !registeredWords(for: preceding.raw).contains(preceding.text) {
             let kana = reading(preceding.raw)
             let words = lookups?.words(kana, in: dictionary) ?? dictionary.words(kana)
