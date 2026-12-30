@@ -147,3 +147,75 @@ private func open(_ composition: inout Composition, raw: String = "hashi", offer
     #expect(session.marked == recalled)
     #expect(session.choices.count == 9)
 }
+
+private enum Personalization: CaseIterable {
+    case learned, saved, offered
+}
+
+@Test(arguments: Personalization.allCases, [true, false])
+private func privacyResetRefreshesUnchosenInput(_ personalization: Personalization, live: Bool) {
+    let offered = Candidate(segments: [Segment(raw: "hashi", text: "箸")], cost: 0)
+    func draft() -> Composition {
+        var session = Composition(engine: Engine(), live: live)
+        switch personalization {
+        case .learned:
+            session.sessionLearning = true
+            open(&session)
+            #expect(session.handle(.text("2")) == "箸")
+        case .saved:
+            session.preferences = ["hashi": ["箸": 10_000]]
+        case .offered:
+            break
+        }
+        session.handle(.text("hashi"))
+        if personalization == .offered {
+            session.offer([offered], generation: session.generation)
+        }
+        return session
+    }
+
+    var entering = draft()
+    if live { #expect(entering.marked == "箸") }
+    entering.sessionLearning = false
+    entering.context = ""
+    entering.preferences = [:]
+    #expect(entering.raw == "hashi")
+    #expect(entering.marked == (live ? "橋" : "はし"))
+    #expect(entering.handle(.enter) == (live ? "橋" : "はし"))
+
+    var choosing = draft()
+    let generation = choosing.generation
+    choosing.sessionLearning = false
+    choosing.context = ""
+    choosing.preferences = [:]
+    choosing.offer([offered], generation: generation)
+    #expect(choosing.handle(.space) == "")
+    #expect(choosing.choices.first == "橋")
+}
+
+@Test func privacyResetPreservesSelectedCandidatesLiteralConversionAndKeyEdits() {
+    var session = Composition(engine: Engine(), live: true)
+    open(&session)
+    session.handle(.down)
+    session.sessionLearning = false
+    session.context = ""
+    session.preferences = [:]
+    #expect(session.handle(.enter) == "箸")
+
+    session.handle(.text("hashi"))
+    session.handle(.function(10))
+    session.sessionLearning = false
+    session.context = ""
+    session.preferences = [:]
+    #expect(session.handle(.enter) == "hashi")
+
+    session.handle(.text("xhashi"))
+    session.handle(.start)
+    session.handle(.forwardDelete)
+    session.sessionLearning = false
+    session.context = ""
+    session.preferences = [:]
+    #expect(session.marked == "hashi")
+    #expect(session.editCaret == 0)
+    #expect(session.handle(.enter) == "橋")
+}
