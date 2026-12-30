@@ -90,8 +90,10 @@ final class InputController: IMKInputController, @unchecked Sendable {
                 guard canReplace(client), let last, !last.raw.isEmpty else { return false }
                 return reopen(client, original: last.text, end: last.end, raw: last.raw)
             case .translate:
-                guard allowed, state.editCaret == nil, !state.marked.isEmpty else { return false }
-                run(.translate(state.marked))
+                guard allowed, state.editCaret == nil else { return false }
+                let text = state.finalizedText
+                guard !text.isEmpty else { return false }
+                run(.translate(text))
             case .proofread:
                 guard canReplace(client), let (text, end) = preceding(client, count: 512) else { return false }
                 let tokenizer = NLTokenizer(unit: .sentence)

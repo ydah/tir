@@ -44,6 +44,19 @@ import TirCore
     #expect(session.marked == "い")
 }
 
+@Test func finalizedTextCompletesReadingWithoutChangingPreedit() {
+    var session = Composition(engine: Engine())
+    let raw = "moushiwakearimasen"
+    session.handle(.text(raw))
+    let generation = session.generation
+
+    #expect(session.finalizedText == "もうしわけありません")
+    #expect(session.raw == raw)
+    #expect(session.generation == generation)
+    #expect(session.marked == "もうしわけありませn")
+    #expect(session.handle(.enter) == "もうしわけありません")
+}
+
 @Test func segmentSelectionAndResizePreserveOriginalKeys() {
     var session = Composition(engine: Engine())
     session.restore("kyouha")

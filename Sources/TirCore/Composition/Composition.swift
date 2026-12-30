@@ -244,6 +244,9 @@ public struct Composition: Sendable {
         if case .editingKeys = phase { return raw }
         return display(final: false)
     }
+
+    package var finalizedText: String { display(final: true) }
+
     public var candidates: [Candidate] {
         guard let search = previewSearch else { return paths }
         let results: [Candidate]
@@ -626,7 +629,7 @@ public struct Composition: Sendable {
             }
         }
         if key == .direct || key == .japanese {
-            let result = display(final: true)
+            let result = finalizedText
             if !result.isEmpty { beforeCorrection = nil }
             reset()
             phase = key == .direct ? .direct : .typing
@@ -799,7 +802,7 @@ public struct Composition: Sendable {
     }
 
     private mutating func commit() -> String {
-        let result = display(final: true)
+        let result = finalizedText
         beforeCorrection = nil
         if sessionLearning, case .choosing(let generatedCount) = phase, selected > generatedCount,
            raw.utf8.count <= 256, result.utf8.count <= 256 {
