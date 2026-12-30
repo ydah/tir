@@ -150,6 +150,39 @@ import TirCore
     }
 }
 
+@Test func compoundContinuationSurvivesPastCopulaConnectionCosts() throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "dict.bin")
+    try """
+    きかん	0	0	600	期間
+    きかん	1	1	100	機関
+    こうつう	0	0	2000	交通
+    こうつうきかん	0	0	900	交通機関
+    だっ	2	2	150	だっ
+    た	0	0	150	た
+    """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
+    try "3\n0\n400\n0\n400\n0\n1100\n0\n0\n0\n"
+        .write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
+    try Engine.buildDictionary(from: root, to: file)
+    let engine = try Engine(dictionary: file, userDictionary: nil)
+    for input in ["kikandatta", "きかんだった"] {
+        #expect(engine.candidates(input).first?.text == "期間だった")
+        let choices = engine.candidates(input, context: "交通")
+        #expect(choices.first?.text == "機関だった")
+        #expect(engine.candidates(input, context: "交通", limit: 1) == Array(choices.prefix(1)))
+        for eager in [false, true] {
+            var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+            session.context = "交通"
+            for key in input { session.handle(.text(String(key))) }
+            #expect(session.marked == "機関だった")
+            #expect(session.candidates == choices)
+            #expect(session.handle(.enter) == "機関だった")
+        }
+    }
+}
+
 @Test func conversionUsesWholeTopicsFromThePreviousSentence() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
