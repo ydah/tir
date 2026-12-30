@@ -112,6 +112,40 @@ func previewEngine(_ rows: String, connections: String = "1\n0\n", userWords: St
     #expect(committed + (session.handle(.enter) ?? "") == String(repeating: "コーヒー", count: 20))
 }
 
+@Test(arguments: [false, true], [false, true])
+func livePreviewKeepsEnglishWordsEditable(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    え\t0\t0\t100\t得
+    いん\t0\t0\t100\t印
+    び\t0\t0\t100\t日
+    あった\t0\t0\t100\t合った
+    めん\t0\t0\t100\t面
+    こん\t0\t0\t100\t今
+    えん\t0\t0\t100\t円
+    せ\t0\t0\t100\t背
+    を\t0\t0\t100\tを
+    よむ\t0\t0\t100\t読む
+    """)
+    for (input, name) in [("Elixir", "Elixir"), ("IntelliJ", "IntelliJ"), ("bitbucket", "Bitbucket"),
+                          ("attachment", "attachment"), ("Confluence", "Confluence")] {
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        for key in input {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == name, "\(input)")
+        var bare = session
+        #expect(bare.handle(.space) == name + " ", "\(input)")
+        for key in "woyomu" { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.marked == name + "を読む", "\(input)")
+        var literal = session
+        literal.handle(.function(10))
+        #expect(literal.handle(.enter) == input + "woyomu")
+        #expect(session.handle(.space) == "")
+        #expect(session.handle(.enter) == name + "を読む", "\(input)")
+    }
+}
+
 @Test func livePreviewKeepsTheParticleAfterEnglishEditable() throws {
     let engine = try previewEngine("""
     で\t0\t0\t100\tで
