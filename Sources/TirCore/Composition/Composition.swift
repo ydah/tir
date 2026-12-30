@@ -87,9 +87,12 @@ public struct Composition: Sendable {
 
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
     private mutating func stable(appending text: String = "") -> [Segment] {
-        // A clock prefix can become part of a literal token when more keys follow.
-        guard live, Engine.numericTime(raw) == nil || raw.count >= Self.autoCommitLength else { return [] }
+        guard live else { return [] }
         let parts = segments
+        // A joined clock qualifier or punctuation can still become part of a literal token.
+        if let time = Engine.numericTime(raw), raw.count < Self.autoCommitLength,
+           parts.first?.raw.utf8.count != time.end ||
+           !raw.utf8.dropFirst(time.end).allSatisfy({ (97...122).contains($0) }) { return [] }
         if text.contains("@"), let at = raw.firstIndex(of: "@") {
             let beforeAt = raw[..<at]
             let localPart = beforeAt.reversed().prefix {
