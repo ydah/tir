@@ -1018,7 +1018,10 @@ public struct Engine: Converter {
         let symbolSlash = input == "z/" && hasRomajiPair("z", "/")
         let literal = mixedCase || isoDate || uppercasePunctuation
             || (!lowercaseLetters && !symbolSlash && input.contains { "_/@\\:".contains($0) })
-        if (literal && identifier == nil) || n > Self.conversionLimit {
+        var sentenceProducts = identifier == nil && mixedCase && n <= Self.conversionLimit
+            ? Self.consecutiveProductIdentifiers(in: raw)[...] : []
+        let hasIdentifier = identifier != nil || !sentenceProducts.isEmpty
+        if (literal && !hasIdentifier) || n > Self.conversionLimit {
             graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
             if let date = Self.date(input, separator: isoDate ? "-" : "/") {
                 graph[0].append(Edge(end: n, word: Word(text: date, cost: 100)))
@@ -1031,7 +1034,7 @@ public struct Engine: Converter {
         let writingMedium = technicalTerm.map { $0.particle == "で" && Self.writingMedia.contains($0.name) } == true
         var separatedGlides: Set<Int> = []
         let kana = reading(raw, keys: keys) { separatedGlides.insert($0) }
-        let date = identifier == nil ? Self.spokenDate(kana) : nil
+        let date = hasIdentifier ? nil : Self.spokenDate(kana)
         let prefersYesterday = dictionary != nil && !topics.contains("機能") && Self.hasPastNarrative(kana)
         func words(_ reading: String, in lexicon: Mozc) -> (words: [Word], hasLonger: Bool) {
             lookups?.words(reading, in: lexicon) ?? lexicon.words(reading)
@@ -1093,7 +1096,10 @@ public struct Engine: Converter {
                 }
             }
 
-            if let identifier, identifier.contains(i) {
+            while let product = sentenceProducts.first, product.upperBound <= i {
+                sentenceProducts.removeFirst()
+            }
+            if let identifier = identifier ?? sentenceProducts.first, identifier.contains(i) {
                 if i == identifier.lowerBound {
                     let word = String(raw[identifier])
                     if hasUserEntries,
@@ -1386,7 +1392,7 @@ public struct Engine: Converter {
             && romaji.prefixes.contains(letters.lowercased())
         let opaque = !letters.isEmpty && !pending
         let penalty = dictionary == nil ? 0 : kanaCount * 4500
-        var preferRaw = identifier == nil && opaque && letters.count * 2 > kanaCount
+        var preferRaw = !hasIdentifier && opaque && letters.count * 2 > kanaCount
         // A known English prefix can inflate the count of letters left after romaji conversion.
         if preferRaw, let englishPrefixEnd, englishPrefixEnd < n,
            let body = particleBody(raw[englishPrefixEnd...]), body.count >= 2 {
@@ -1398,7 +1404,7 @@ public struct Engine: Converter {
         let rawCost = preferRaw ? 4500 : 18000 + penalty
         let kanaCost = opaque ? 16000 + penalty : (pending ? 7000 : 12000) + penalty
         var fallback = [Word(text: input, cost: rawCost - bias)]
-        if identifier == nil {
+        if !hasIdentifier {
             fallback.append(Word(text: kana, cost: kanaCost))
             fallback.append(Word(text: kana.kana(offset: 96), cost: kanaCost + 500))
         }
@@ -1731,6 +1737,32 @@ public struct Engine: Converter {
               key.count < input.count else { return false }
         let suffix = input.dropFirst(key.count)
         return suffix.first?.isUppercase == false && productBoundary(Array(suffix), at: 0)
+    }
+
+    static func isConsecutiveProductPreview(_ segments: [Segment]) -> Bool {
+        guard segments.count > 2, let first = segments.first,
+              let initial = first.raw.utf8.first, (65...90).contains(initial),
+              productIdentifiers[first.raw] != nil else { return false }
+        return zip(segments, segments.dropFirst()).contains {
+            $0.text.last == "。" && productIdentifiers[$1.raw] != nil
+        }
+    }
+
+    private static func consecutiveProductIdentifiers(in raw: [Character]) -> [Range<Int>] {
+        var identifiers: [Range<Int>] = []
+        var start = 0
+        while start < raw.count {
+            guard let name = identifierWords[raw[start], default: []].first(where: {
+                productIdentifiers[$0] != nil && raw[start...].starts(with: $0)
+            }) else { return [] }
+
+            let end = start + name.count
+            let period = raw[end...].firstIndex { $0 == "." || $0 == "。" } ?? raw.endIndex
+            guard hasProductSuffix(raw[end..<period]) else { return [] }
+            identifiers.append(start..<end)
+            start = period + 1
+        }
+        return identifiers.count > 1 ? identifiers : []
     }
 
     private static func hasProductSuffix(_ input: ArraySlice<Character>) -> Bool {
