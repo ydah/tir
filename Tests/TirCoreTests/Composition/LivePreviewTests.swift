@@ -156,7 +156,12 @@ func livePreviewRevisesJapaneseForAnAmbiguousProductName(eager: Bool, idleSearch
     つかう	0	0	300	使う
     いめーじ	0	0	300	イメージ
     """)
-    for (keys, expected) in [("imewotsukau", "IMEを使う"), ("ime-ji", "イメージ")] {
+    for (keys, expected) in [
+        ("imewotsukau", "IMEを使う"),
+        ("ime-ji", "イメージ"),
+        ("imewotsukau.imewotsukau.", "IMEを使う。IMEを使う。"),
+        ("intellijideawotsukau。intellijideawotsukau", "IntelliJ IDEAを使う。IntelliJ IDEAを使う"),
+    ] {
         #expect(engine.candidates(keys).first?.text == expected)
         var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
         for key in keys {
