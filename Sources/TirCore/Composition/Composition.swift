@@ -139,8 +139,9 @@ public struct Composition: Sendable {
             }
         }
         let offset = parts.prefix(stableCount).reduce(0) { $0 + $1.raw.count }
-        if deferred?.changedBoundaries != true,
-           let letter = parts[stableCount].raw.first, letter.isASCII, letter.isLetter,
+        let first = parts[stableCount]
+        if deferred?.changedBoundaries != true || (Self.isEnglish(first) && !Engine.isPreviewFragment(first)),
+           let letter = first.raw.first, letter.isASCII, letter.isLetter,
            Engine.isPreviewEnglishWord(raw.dropFirst(offset)) {
             return stableCount
         }
