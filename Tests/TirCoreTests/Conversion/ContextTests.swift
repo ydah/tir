@@ -37,6 +37,21 @@ import TirCore
     きかんし	0	0	500	機関誌
     し	0	0	300	師
     を	0	0	300	を
+    だ	0	0	300	だ
+    だった	0	0	300	だった
+    だったので	0	0	300	だったので
+    だったら	0	0	300	だったら
+    だろ	0	0	300	だろ
+    だろう	0	0	300	だろう
+    だけ	0	0	300	だけ
+    だけど	0	0	300	だけど
+    なら	0	0	300	なら
+    ならば	0	0	300	ならば
+    から	0	0	300	から
+    まで	0	0	300	まで
+    だい	0	0	300	台
+    からだ	0	0	300	体
+    ならう	0	0	300	習う
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "3\n0\n400\n-900\n400\n0\n0\n-900\n0\n0\n".write(to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
     try Engine.buildDictionary(from: root, to: file)
@@ -50,10 +65,16 @@ import TirCore
                      "管理", "放送", "京\u{FA26}", "交\u{FE00}通", "交通\u{FE00}", "\u{0600}交通"] {
         #expect(engine.candidates("kikan", context: previous) == plain)
     }
-    for input in ["kikanshi", "git", "12+3"] {
+    for input in ["kikanshi", "きかんだい", "きかんからだ", "きかんならう", "きかんかんり", "git", "12+3"] {
         #expect(engine.candidates(input, context: "交通") == engine.candidates(input))
     }
-    for (input, expected) in [("kikan", "機関"), ("キカン", "機関"), ("きかんを", "機関を")] {
+    for (input, expected) in [
+        ("kikan", "機関"), ("キカン", "機関"), ("きかんを", "機関を"), ("kikanda", "機関だ"),
+        ("kikandatta", "機関だった"), ("きかんだったので", "機関だったので"), ("kikandattara", "機関だったら"),
+        ("kikandaro", "機関だろ"), ("kikandarou", "機関だろう"), ("kikandake", "機関だけ"),
+        ("kikandakedo", "機関だけど"), ("きかんなら", "機関なら"),
+        ("kikannaraba", "機関ならば"), ("きかんから", "機関から"), ("kikanmade", "機関まで"),
+    ] {
         let choices = engine.candidates(input, context: "公共交通")
         #expect(choices.first?.text == expected)
         #expect(choices.allSatisfy { $0.segments.map(\.raw).joined() == input })
@@ -68,6 +89,9 @@ import TirCore
             #expect(session.handle(.enter) == expected)
         }
     }
+    #expect(engine.candidates("kikandatta.", context: "交通").first?.text == "機関だった。")
+    #expect(engine.candidates("kikankarada.", context: "交通") == engine.candidates("kikankarada."))
+    #expect(engine.candidates("kikandatta", context: "国際") == engine.candidates("kikandatta"))
     var session = Composition(engine: engine, live: true)
     session.context = "交通"
     session.handle(.text("kikan"))
@@ -82,6 +106,8 @@ import TirCore
     learned.preferences = ["kikan": ["期間": 800]]
     learned.handle(.text("kikan"))
     #expect(learned.marked == "期間")
+    learned.handle(.text("datta"))
+    #expect(learned.marked == "期間だった")
 
     let user = root.appending(path: "user.tsv")
     try "交通きかん\t通学\n研究きかん\t研究科".write(to: user, atomically: true, encoding: .utf8)
@@ -91,10 +117,15 @@ import TirCore
     try "交通\t乗車".write(to: user, atomically: true, encoding: .utf8)
     let prefix = try Engine(dictionary: file, userDictionary: user)
     #expect(prefix.candidates("交通きかん").first?.text == "乗車期間")
-    for entry in ["きかん\t帰還", "kikan\t帰還", "きかんを\t独自語"] {
+    for (entry, inputs) in [
+        ("きかん\t帰還", ["kikanwo", "kikandatta"]), ("kikan\t帰還", ["kikanwo", "kikandatta"]),
+        ("きかんを\t独自語", ["kikanwo"]), ("きかんだった\t独自語", ["kikandatta"]),
+    ] {
         try entry.write(to: user, atomically: true, encoding: .utf8)
         let customized = try Engine(dictionary: file, userDictionary: user)
-        #expect(customized.candidates("kikanwo", context: "交通") == customized.candidates("kikanwo"))
+        for input in inputs {
+            #expect(customized.candidates(input, context: "交通") == customized.candidates(input))
+        }
         if entry.hasSuffix("帰還") { #expect(customized.candidates("交通kikan").first?.text == "交通帰還") }
     }
     for (entry, suffixes) in [
