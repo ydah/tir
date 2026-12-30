@@ -66,6 +66,43 @@ import Testing
     }
     let fallBack = try #require(calendar.date(from: DateComponents(year: 2024, month: 11, day: 3, minute: 30)))
     #expect(Composition.calendarChoices("あした", now: fallBack, calendar: calendar).first == "2024年11月4日")
+    #expect(Composition.calendarChoices("らいしゅうげつよう", now: fallBack, calendar: calendar).first == "2024年11月4日")
+}
+
+@Test func calendarChoicesUseMondayBasedWeeks() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+    let sunday = try #require(calendar.date(from: DateComponents(year: 2023, month: 12, day: 31, hour: 23)))
+    let examples = [
+        "せんしゅうのかよう": "2023-12-19", "こんしゅうすいようび": "2023-12-27",
+        "こんしゅうのにちようび": "2023-12-31", "らいしゅうげつよう": "2024-01-01",
+        "らいしゅうもくようび": "2024-01-04", "さらいしゅうきんよう": "2024-01-12",
+        "さらいしゅうのどようび": "2024-01-13",
+    ]
+    for (reading, iso) in examples {
+        #expect(Composition.calendarChoices(reading, now: sunday, calendar: calendar).contains(iso))
+    }
+    for reading in ["げつようび", "きにょう", "らいしゅう", "らいしゅうげつ", "らいしゅうののげつよう", "らいしゅうげつようびに"] {
+        #expect(Composition.calendarChoices(reading).isEmpty)
+    }
+}
+
+@Test(arguments: [false, true], [
+    ("raishuunogetsuyoubi", "（月）"), ("raishuunokinyoubi", "（金）"), ("saraisyuunokinyou", "（金）"),
+])
+func calendarChoicesOfferRelativeWeekdaysOnSpace(live: Bool, example: (input: String, weekday: String)) throws {
+    var session = Composition(engine: Engine(), live: live)
+    for key in example.input { session.handle(.text(String(key))) }
+    var direct = session
+    #expect(direct.handle(.enter) == session.marked)
+    #expect(session.choices.isEmpty)
+    session.handle(.space)
+    try #require(session.choices.count >= 4)
+    #expect(session.choices[1].hasSuffix("日"))
+    #expect(session.choices[2].contains("-"))
+    let date = session.choices[3]
+    #expect(date.hasSuffix(example.weekday))
+    #expect(session.handle(.text("4")) == date)
 }
 
 @Test func calendarChoicesKeepUserDictionaryFirstAndAllowLaterPages() throws {
