@@ -73,6 +73,8 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `rubocopdejissou` | RuboCopで実装 |
 | `kekkawolog/test.lognihakidasu` | 結果をlog/test.logに吐き出す |
 
+ファイル名のピリオドが句点に変わったら、Spaceで候補を開いてください。たとえば公開辞書で `main.gowoyomu.` と打つと、「main。語を読む。」と「main.goを読む。」の両方を選べます。
+
 製品名は空白やピリオドを省いて打てます。助詞を続けるときは、大文字を交ぜて `GitHubActionswotsukau` と打っても「GitHub Actionsを使う」になります。
 
 途中まで打ってTabで補完することもできます。たとえば `githubcop` に続けてTabを押すと「GitHub Copilot」が確定します。
