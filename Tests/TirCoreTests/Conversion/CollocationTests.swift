@@ -158,11 +158,25 @@ import TirCore
     はんきゅう	0	0	300	阪急
     はんきゅう	0	0	500	半球
     はんきゅう	0	0	700	半休
+    ゆうやけ	0	0	300	夕焼け
+    すまほ	0	0	300	スマホ
+    で	0	0	300	で
+    はり	0	0	300	針
+    ゆび	0	0	300	指
+    あさひ	0	0	300	朝日
+    が	0	0	300	が
+    まど	0	0	300	窓
+    から	0	0	300	から
+    さす	0	0	300	指す
+    さす	0	0	500	刺す
+    さし	0	0	300	指し
+    さし	0	0	500	差し
     でんしゃ	0	0	300	電車
     たいせき	0	0	300	体積
     の	0	0	300	の
     を	0	0	300	を
     とっ	0	0	300	取っ
+    とっ	0	0	500	撮っ
     とり	0	0	300	撮り
     いく	0	0	300	行く
     た	0	0	300	た
@@ -184,6 +198,17 @@ import TirCore
         ("はんきゅうのたいせき", "", "半球の体積"),
         ("hankyuudensha", "", "阪急電車"),
         ("hankyuuwotoriniiku", "", "阪急を撮りに行く"),
+        ("sumahodetotta", "夕焼けを", "スマホで撮った"),
+        ("すまほでとった", "夕焼けを", "スマホで撮った"),
+        ("sumahodetotta", "部品を", "スマホで取った"),
+        ("yubiwosasu", "針で", "指を刺す"),
+        ("ゆびをさす", "針で", "指を刺す"),
+        ("yubiwosasu", "先生が", "指を指す"),
+        ("madokarasashita", "朝日が", "窓から差した"),
+        ("まどからさした", "朝日が", "窓から差した"),
+        ("yuuyakewosumahodetotta", "", "夕焼けをスマホで撮った"),
+        ("harideyubiwosasu", "", "針で指を刺す"),
+        ("asahigamadokarasashita", "", "朝日が窓から差した"),
     ] {
         let candidate = engine.candidates(input, context: context).first
         #expect(candidate?.text == expected, "\(context)\(input)")
@@ -198,7 +223,8 @@ import TirCore
     #expect(live.handle(.enter) == "半休を取った")
 
     let user = root.appending(path: "user.tsv")
-    try "はんきゅう\t半球\n".write(to: user, atomically: true, encoding: .utf8)
+    try "はんきゅう\t半球\nとっ\t取っ\n".write(to: user, atomically: true, encoding: .utf8)
     let customized = try Engine(dictionary: file, userDictionary: user)
     #expect(customized.candidates("hankyuuwototta").first?.text == "半球を取った")
+    #expect(customized.candidates("sumahodetotta", context: "夕焼けを").first?.text == "スマホで取った")
 }
