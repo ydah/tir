@@ -49,6 +49,16 @@ import TirCore
     #expect(engine.candidates("2026/12/29").contains { $0.text == "2026年12月29日" })
 }
 
+@Test(arguments: [String.Encoding.utf8, .utf16LittleEndian, .utf16BigEndian])
+func userDictionaryAcceptsByteOrderMarks(encoding: String.Encoding) throws {
+    let user = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: user) }
+    try "\u{FEFF}フガ\t登録確認🙂\t名詞\r\n# comment\r\n\r\nふが\t追加語\r\n".write(
+        to: user, atomically: true, encoding: encoding)
+    let engine = try Engine(dictionary: nil, userDictionary: user)
+    #expect(engine.candidates("fuga").prefix(2).map(\.text) == ["登録確認🙂", "追加語"])
+}
+
 @Test func configuredEngineRecoversFromBrokenDictionaryFiles() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -65,11 +75,17 @@ import TirCore
     #expect(custom.candidates("tesuto").contains { $0.text == "検査辞書" })
     #expect(custom.candidates("fruittest").first?.text == "林檎検査")
 
-    try (registration + "malformed\n").write(to: user, atomically: true, encoding: .utf8)
-    let withoutUser = Engine.configured(directory: root)
-    #expect(withoutUser.candidates("tesuto").contains { $0.text == "検査辞書" })
-    #expect(!withoutUser.candidates("fruittest").contains { $0.text == "林檎検査" })
-    #expect(throws: CocoaError.self) { try Engine(dictionary: dictionary, userDictionary: user) }
+    let rows = registration + "a\tb"
+    let utf16 = try #require(("\u{FEFF}" + rows).data(using: .utf16LittleEndian))
+    let utf32 = try #require(rows.data(using: .utf32))
+    for broken in [Data((registration + "malformed\n").utf8), Data(rows.utf8) + [0xFF],
+                   utf16 + [0], utf16 + [0, 0xD8], utf32, Data("a\0\t\0b\0".utf8)] {
+        try broken.write(to: user)
+        let withoutUser = Engine.configured(directory: root)
+        #expect(withoutUser.candidates("tesuto").contains { $0.text == "検査辞書" })
+        #expect(!withoutUser.candidates("fruittest").contains { $0.text == "林檎検査" })
+        #expect(throws: CocoaError.self) { try Engine(dictionary: dictionary, userDictionary: user) }
+    }
 
     try registration.write(to: user, atomically: true, encoding: .utf8)
     try Data("TIR1".utf8).write(to: dictionary, options: .atomic)
