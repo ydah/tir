@@ -188,6 +188,18 @@ public struct Engine: Converter {
         return false
     }
 
+    func joinsPreviewWord(_ tail: String, stem: String = "", appending text: String, lookups: inout Mozc.Lookups?) -> Bool {
+        guard let dictionary else { return false }
+        let input = stem + tail
+        let kana = reading(input, final: false)
+        guard !stem.isEmpty || kana.count(where: { !"ぁぃぅぇぉゃゅょゎ".contains($0) }) == 2 else { return false }
+        let matches = lookups?.words(kana, in: dictionary) ?? dictionary.words(kana)
+        guard matches.hasLonger else { return false }
+        if text.isEmpty { return true }
+        let completed = reading(input + text, final: false)
+        return !(lookups?.words(completed, in: dictionary) ?? dictionary.words(completed)).words.isEmpty
+    }
+
     func previewNasalBoundary(in input: Substring, segments: ArraySlice<Segment>, before frozenEnd: Int,
                               lookups: inout Mozc.Lookups?) -> Int? {
         guard let dictionary,

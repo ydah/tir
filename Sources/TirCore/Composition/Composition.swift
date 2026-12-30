@@ -63,7 +63,7 @@ public struct Composition: Sendable {
     public var isDirect: Bool { phase == .direct }
 
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
-    private mutating func stable(appending next: Character? = nil) -> [Segment] {
+    private mutating func stable(appending text: String = "") -> [Segment] {
         guard live else { return [] }
         let parts = segments
         var editableWords = 2
@@ -75,7 +75,7 @@ public struct Composition: Sendable {
                 let unfinishedKana = part.text == "っ" || part.text == "ッ" ||
                     (part.raw.utf8.count == 3 && part.raw.unicodeScalars.contains {
                         (0x3041...0x3096).contains($0.value) || (0x30A1...0x30FA).contains($0.value)
-                    } && (next.map { "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ".contains($0) } ?? true))
+                    } && (text.first.map { "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ".contains($0) } ?? true))
                 if unfinishedKana {
                     boundary = i
                     continue
@@ -96,7 +96,7 @@ public struct Composition: Sendable {
                     && part.raw == part.text && engine.isIncompleteMora(part.raw)
                 if boundary == parts.endIndex && !unfinished { editableWords -= 1 }
             } else if editableWords == 0 {
-                let end = stableBoundary(in: parts, after: i, before: boundary)
+                let end = stableBoundary(in: parts, after: i, before: boundary, appending: text)
                 return Array(parts.prefix(end))
             } else {
                 editableWords -= 1
@@ -106,7 +106,7 @@ public struct Composition: Sendable {
         return Array(parts.prefix(stableCount))
     }
 
-    private mutating func stableBoundary(in parts: [Segment], after word: Int, before boundary: Int) -> Int {
+    private mutating func stableBoundary(in parts: [Segment], after word: Int, before boundary: Int, appending text: String) -> Int {
         if let file = engine.previewFile(in: raw) {
             var start = 0
             for i in parts.indices.prefix(boundary) {
@@ -131,10 +131,27 @@ public struct Composition: Sendable {
         if word + 1 < boundary, Self.isEnglish(parts[word]), Engine.isParticle(parts[word + 1].text) {
             return word + 1
         }
-        if deferred?.changedBoundaries != true,
-           let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
-                                                  before: boundary, lookups: &lookups) {
-            return nasal
+        if deferred?.changedBoundaries != true {
+            if let nasal = engine.previewNasalBoundary(in: raw.dropFirst(offset), segments: parts[stableCount...],
+                                                      before: boundary, lookups: &lookups) {
+                return nasal
+            }
+            if parts.count - boundary == 2 {
+                let tail = parts[boundary].raw + parts[boundary + 1].raw
+                // A kanji conversion can disguise the unfinished end of a compound.
+                if boundary == word + 1,
+                   parts[boundary...].contains(where: { part in
+                       part.text.unicodeScalars.contains { $0.properties.isIdeographic }
+                   }),
+                   engine.joinsPreviewWord(tail, stem: parts[word].raw, appending: text, lookups: &lookups) {
+                    return word
+                }
+                // Two provisional morae after a particle can finish a word that changes its context.
+                if boundary == word + 2, Engine.isParticle(parts[word + 1].text),
+                   engine.joinsPreviewWord(tail, appending: text, lookups: &lookups) {
+                    return stableCount
+                }
+            }
         }
         return boundary
     }
@@ -402,8 +419,8 @@ public struct Composition: Sendable {
         return false
     }
 
-    private mutating func refresh(appending next: Character? = nil) -> String {
-        let fixed = stable(appending: next)
+    private mutating func refresh(appending text: String = "") -> String {
+        let fixed = stable(appending: text)
         let offset = fixed.reduce(0) { $0 + $1.raw.count }
         let suffix = String(raw.dropFirst(offset))
         selected = 0
@@ -490,7 +507,7 @@ public struct Composition: Sendable {
             }
             raw += text
             if text == "." || text == ",", appendEnglishPunctuation(text) { return committed }
-            return committed + refresh(appending: text.first)
+            return committed + refresh(appending: text)
         }
         guard !raw.isEmpty else { return nil }
         switch key {
