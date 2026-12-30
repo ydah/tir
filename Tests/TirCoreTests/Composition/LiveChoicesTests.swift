@@ -105,18 +105,25 @@ func liveSpaceAfterEnglishCommitsAndInsertsASpace(heldPrefix: Bool) {
     #expect(session.choices.isEmpty)
 }
 
-@Test func openingLiveChoicesUsesFullOffersWhileThePreviewKeepsItsPrefix() {
+@Test(arguments: [false, true])
+func openingLiveChoicesUsesFullOffersWhileThePreviewKeepsItsPrefix(confirmsPreview: Bool) {
     var session = Composition(engine: Engine(), live: true)
     session.handle(.text("abc"))
     let preview = Candidate(segments: [
         Segment(raw: "a", text: "亜"), Segment(raw: "b", text: "美"), Segment(raw: "c", text: "氏"),
     ], cost: 0)
     session.offer([preview], generation: session.generation)
-    let full = Candidate(segments: [Segment(raw: "abc", text: "阿部氏")], cost: 0)
-    session.offer([full, preview], generation: session.generation)
+    let full = Candidate(segments: [Segment(raw: "abc", text: confirmsPreview ? "亜美氏" : "阿部氏")], cost: 0)
+    let alternate = Candidate(segments: [
+        Segment(raw: "a", text: "亜"), Segment(raw: "b", text: "美"), Segment(raw: "c", text: "市"),
+    ], cost: 1)
+    let offers = [full, confirmsPreview ? alternate : preview]
+    session.offer(offers, generation: session.generation)
     #expect(session.marked == "亜美氏")
+    var direct = session
+    #expect(direct.handle(.enter) == "亜美氏")
     #expect(session.handle(.space) == "")
-    #expect(session.choices == ["阿部氏", "亜美氏"])
+    #expect(session.choices == offers.map(\.text))
 }
 
 @Test(arguments: [Key.space, .up, .down], [false, true])
