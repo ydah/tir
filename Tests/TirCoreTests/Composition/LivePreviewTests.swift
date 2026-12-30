@@ -760,6 +760,34 @@ func livePreviewConnectsAVerbToItsPrecedingParticle(eager: Bool) throws {
     #expect(session.handle(.enter) == "本を読んできた")
 }
 
+@Test(arguments: [false, true])
+func livePreviewConnectsThePastTenseToItsFollowingParticle(eager: Bool) throws {
+    let engine = try previewEngine("""
+    やすみ\t0\t0\t100\t休み
+    だっ\t0\t1\t100\tだっ
+    た\t1\t1\t100\tた
+    た\t1\t2\t100\tた
+    か\t0\t0\t100\tか
+    から\t2\t1\t100\tから
+    だ\t1\t0\t100\tだ
+    からだ\t0\t0\t400\t体
+    が\t0\t0\t100\tが
+    """, connections: "3\n0\n500\n500\n500\n0\n0\n500\n0\n0\n")
+    for (input, expected) in [
+        ("dattakarada", "だったからだ"),
+        ("yasumidattakarada", "休みだったからだ"),
+        ("karada", "体"),
+        ("karadaga", "体が"),
+    ] {
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        #expect(engine.candidates(input).first?.text == expected)
+        for key in input { #expect(session.handle(.text(String(key))) == "") }
+        #expect(session.marked == expected)
+        #expect(session.candidates.first?.text == expected)
+        #expect(session.handle(.enter) == expected)
+    }
+}
+
 @Test(arguments: [("あ", "", ""), ("が", "。", "。"), ("か\u{3099}", ".", "。")], [false, true])
 func openingLiveChoicesKeepsTheDictionaryWordWrittenInKana(
     spelling: (start: String, punctuation: String, readingPunctuation: String), idleSearch: Bool
