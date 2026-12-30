@@ -1,15 +1,16 @@
 struct Usage {
     let text: String
-    let left: [String]
-    let right: [String]
+    let left: [Character: [String]]
+    let right: [Character: [String]]
     let requireBoth: Bool
     let orAtPhraseStart: Bool
     let atPhraseEnd: Bool
 
     func follows(_ prefix: String) -> Bool {
-        guard !prefix.isEmpty else { return orAtPhraseStart }
-        if orAtPhraseStart, let last = prefix.last, "、。「！？".contains(last) { return true }
-        return left.contains { clue in
+        guard let last = prefix.last else { return orAtPhraseStart }
+        if orAtPhraseStart, "、。「！？".contains(last) { return true }
+        guard let clues = left[last] else { return false }
+        return clues.contains { clue in
             guard prefix.hasSuffix(clue) else { return false }
             guard clue.count <= 2, clue != "には", let previous = prefix.dropLast(clue.count).last else { return true }
             if clue.first?.unicodeScalars.first?.properties.isIdeographic == true,
@@ -70,8 +71,10 @@ struct Usage {
         @inline(never) func prefer(_ kana: String, _ text: String, after left: [String] = [], before right: [String] = [],
                     endings: [String] = [""], requireBoth: Bool = false, orAtPhraseStart: Bool = false,
                     atPhraseEnd: Bool = false) {
+            let byLast = Dictionary(grouping: left, by: { $0.last! })
+            let byFirst = Dictionary(grouping: right, by: { $0.first! })
             for ending in endings {
-                entries[kana + ending, default: []].append(Usage(text: text + ending, left: left, right: right,
+                entries[kana + ending, default: []].append(Usage(text: text + ending, left: byLast, right: byFirst,
                                                                requireBoth: requireBoth, orAtPhraseStart: orAtPhraseStart,
                                                                atPhraseEnd: atPhraseEnd))
             }

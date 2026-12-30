@@ -528,8 +528,8 @@ public struct Engine: Converter {
         }
     }
 
-    private func consumeKana(_ prefix: String, in keys: [Character], at start: Int) -> Int? {
-        var remaining = prefix[...]
+    private func consumeKana(_ prefix: Substring, in keys: [Character], at start: Int) -> Int? {
+        var remaining = prefix
         var index = start
         while index < keys.count, !remaining.isEmpty {
             let (part, length) = romaji.step(keys, at: index, final: true)
@@ -575,20 +575,31 @@ public struct Engine: Converter {
         func atBoundary(_ index: Int) -> Bool {
             index == keys.count || "、。！？,.!?".contains(keys[index])
         }
-        func match(before: String?, after: (particle: Character, end: Int)?) -> (text: String, bonus: Int)? {
+        var firstStep: (String, Int)?
+        func followingStep() -> (String, Int) {
+            if let firstStep { return firstStep }
+            let step = romaji.step(keys, at: end, final: true)
+            firstStep = step
+            return step
+        }
+        func match(before: String?, after: Int?) -> (text: String, bonus: Int)? {
             for choice in choices {
                 let follows = choice.follows(preceding) || before.map(choice.follows) == true
                 if choice.requireBoth && !follows { continue }
                 if follows && !choice.requireBoth && (!choice.atPhraseEnd || atBoundary(end)) {
                     return (choice.text, 3600)
                 }
-                guard end < keys.count else { continue }
-                for clue in choice.right {
-                    if let next = consumeKana(clue, in: keys, at: end), !choice.atPhraseEnd || atBoundary(next) {
+                guard end < keys.count, !choice.right.isEmpty else { continue }
+                let (part, length) = followingStep()
+                guard let first = part.first, let clues = choice.right[first] else { continue }
+                for clue in clues {
+                    if clue[...].hasPrefix(part),
+                       let next = consumeKana(clue.dropFirst(part.count), in: keys, at: end + length),
+                       !choice.atPhraseEnd || atBoundary(next) {
                         return (choice.text, 3600)
                     }
-                    if let after, clue.first == after.particle, clue.count > 1,
-                       let next = consumeKana(String(clue.dropFirst()), in: keys, at: after.end),
+                    if let after, clue.count > 1,
+                       let next = consumeKana(clue.dropFirst(), in: keys, at: after),
                        !choice.atPhraseEnd || atBoundary(next) {
                         return (choice.text, 3600)
                     }
@@ -600,13 +611,13 @@ public struct Engine: Converter {
         let beforeModifier = prefix.flatMap {
             Usage.beforeModifier(start <= 24 ? context + $0 : $0).map(String.init)
         }
-        var afterModifier: (particle: Character, end: Int)?
+        var afterModifier: Int?
         if end < keys.count, choices.contains(where: { !$0.right.isEmpty }) {
-            let (particle, length) = romaji.step(keys, at: end, final: true)
+            let (particle, length) = followingStep()
             if particle.count == 1, let first = particle.first, Usage.modifierParticles.contains(first),
                let next = consumeModifier(in: keys, at: end + length), next < keys.count,
                consumeModifier(in: keys, at: next) == nil {
-                afterModifier = (first, next)
+                afterModifier = next
             }
         }
         guard beforeModifier != nil || afterModifier != nil else { return nil }
@@ -962,7 +973,7 @@ public struct Engine: Converter {
                 if dictionary?.hasConnections == true && lookup == nil && userRemaining <= 0 { break }
             }
             if !hasUserOverride {
-                if i == 0, let date, let end = consumeKana(date.reading, in: keys, at: i) {
+                if i == 0, let date, let end = consumeKana(date.reading[...], in: keys, at: i) {
                     let day = dictionary.flatMap { words("ついたち", in: $0).words.first { $0.text == "1日" } }
                     add(end, Word(text: date.text, cost: 100, left: day?.left ?? 0, right: day?.right ?? 0))
                     if let following = consumeKana("に", in: keys, at: end), following < n {

@@ -46,6 +46,9 @@ import TirCore
         ("いしをそっとみずをひろう", "", "意思をそっと水をひろう"),
         ("いしをしめずそっとひろう", "", "意思を閉めずそっとひろう"),
         ("かくちでたくさんじしんがある", "", "各地でたくさん自信がある"),
+        ("jishin", "かくちて\u{3099}", "地震"),
+        ("jishinか\u{3099}hassei", "", "地震がはっせい"),
+        ("jishinか\u{3099}sottohassei", "", "地震がそっとはっせい"),
     ] {
         let candidate = engine.candidates(input, context: context).first
         #expect(candidate?.text == expected)
