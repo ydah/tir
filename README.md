@@ -49,7 +49,7 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 
 ### 英単語やコードに助詞を続ける
 
-ファイル名と助詞の間に空白を入れる必要はありません。たとえば、`lib/app.rb` に続けて `woyomu` と打てます。
+ファイル名やドメイン名、関数呼び出しの後に、空白を入れずに助詞を続けられます。
 
 | 打つキー | 変換結果 |
 | --- | --- |
@@ -57,6 +57,7 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `Gemfile.lockwoyomu` | Gemfile.lockを読む |
 | `/usr/local/binwomiru` | /usr/local/binを見る |
 | `localhostdeugoku` | localhostで動く |
+| `example.orgwohiraku` | example.orgを開く |
 | `githubactionswotsukau` | GitHub Actionsを使う |
 | `ReactNativewotsukau` | React Nativeを使う |
 | `gitlabwotsukau` | GitLabを使う |
@@ -65,6 +66,7 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `nodejswotsukau` | Node.jsを使う |
 | `created_atdenaraberu` | created_atで並べる |
 | `fetchDatawoyobidasu` | fetchDataを呼び出す |
+| `print("hello")woyobidasu` | print("hello")を呼び出す |
 | `.envwoyomikomu` | .envを読み込む |
 | `gitdecommit` | gitでcommit |
 | `SwiftUIdekaku` | SwiftUIで書く |
