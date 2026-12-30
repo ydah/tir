@@ -420,14 +420,25 @@ public struct Composition: Sendable {
         guard let last = segments.last, Self.isEnglish(last) else { return false }
         if last.raw == "z", last.text == "z", let first = punctuation.first, engine.hasRomajiPair("z", first) {
             let prefix = segments.dropLast()
-            if prefix.isEmpty { return false }
-            // shortcut: use a kanji compound or a long hiragana word in Japanese text, revisit with lexical language information.
+            guard let previous = prefix.last else { return false }
+            // shortcut: infer Japanese from script, vowel boundaries, and particles, revisit with lexical language information.
             if let word = prefix.last(where: { !Engine.isParticle($0.text) }) {
                 let scalars = word.text.unicodeScalars
                 if scalars.lazy.filter(\.properties.isIdeographic).prefix(2).count == 2 { return false }
-                if word.text.count >= 4, scalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
+                let letters = raw.dropLast(punctuation.count + 1)
+                let hiragana = scalars.allSatisfy { (0x3041...0x3096).contains($0.value) }
+                let plainRomaji = letters.utf8.allSatisfy { (97...122).contains($0) }
+                    && !Engine.isPreviewEnglishWord(raw.dropLast(punctuation.count))
+                let shortKana = plainRomaji && hiragana && prefix.count == 1
+                    && word.raw.utf8.count >= 3 && word.text.count >= 2
+                    && word.raw.suffix(2).allSatisfy { "aiueo".contains($0) }
+                    && word.text == engine.reading(word.raw)
+                let withParticle = plainRomaji && Engine.isParticle(previous.text)
+                    && scalars.contains(where: \.properties.isIdeographic)
+                    && (prefix.count == 2 || prefix.dropLast().contains { Engine.isParticle($0.text) })
+                if (hiragana && word.text.count >= 4) || shortKana || withParticle,
                    prefix.allSatisfy({ $0.text.contains { $0.isLetter && !$0.isASCII } }),
-                   live || engine.reading(String(raw.dropLast(punctuation.count + 1))) ==
+                   live || engine.reading(String(letters)) ==
                        prefix.map({ engine.reading($0.raw) }).joined() { return false }
             }
         }
