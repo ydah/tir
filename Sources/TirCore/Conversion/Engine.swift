@@ -884,6 +884,8 @@ public struct Engine: Converter {
         let prefixKeys = identifier.map { Array(keys[..<$0.lowerBound]) } ?? keys
         var englishPrefixEnd: Int?
         for i in keys.indices where reachable[i] {
+            var row: [Edge] = []
+            defer { graph[i] = row }
             var userOverrideEnd = i
             var hasUserOverride: Bool { userOverrideEnd > i }
             var bonuses: [(index: Int, amount: Int)] = []
@@ -896,7 +898,7 @@ public struct Engine: Converter {
             }
             func add(_ end: Int, _ word: Word) {
                 reachable[end] = true
-                graph[i].append(Edge(end: end, word: word))
+                row.append(Edge(end: end, word: word))
             }
 
             func addUserWords(_ reading: String, endingAt end: Int) {
@@ -1138,19 +1140,20 @@ public struct Engine: Converter {
                         let following = end + length
                         prefersMeet = next == "た" && following < n && romaji.step(keys, at: following, final: true).0 == "い"
                     }
+                    if !matches.words.isEmpty { reachable[end] = true }
                     for word in matches.words {
                         if prefersMeet, word.text == "会い" {
-                            bonuses.append((graph[i].count, 800))
+                            bonuses.append((row.count, 800))
                         } else if i == 0, !topics.isEmpty, topics.contains(word.text[...]) {
-                            bonuses.append((graph[i].count, 2300))
+                            bonuses.append((row.count, 2300))
                         } else if i == 0, prefersYesterday, kana == "きのう", word.text == "昨日" {
-                            bonuses.append((graph[i].count, 1100))
+                            bonuses.append((row.count, 1100))
                         } else if prefersType, word.text == "型" {
-                            bonuses.append((graph[i].count, 3300))
+                            bonuses.append((row.count, 3300))
                         } else if let preference, word.text == preference.text {
-                            bonuses.append((graph[i].count, preference.bonus))
+                            bonuses.append((row.count, preference.bonus))
                         }
-                        add(end, word)
+                        row.append(Edge(end: end, word: word))
                     }
                     if !matches.hasLonger { lookup = nil }
                 }
@@ -1168,9 +1171,9 @@ public struct Engine: Converter {
                     }
                 }
                 for (index, bonus) in bonuses {
-                    let word = graph[i][index].word
-                    graph[i][index].word = Word(text: word.text, cost: word.cost - bonus,
-                                                left: word.left, right: word.right)
+                    let word = row[index].word
+                    row[index].word = Word(text: word.text, cost: word.cost - bonus,
+                                           left: word.left, right: word.right)
                 }
             }
             for (edge, threshold) in alternatives where !hasUserOverride || userOverrideEnd < threshold {
