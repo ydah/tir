@@ -44,6 +44,18 @@ public struct Response: Codable, Sendable {
         }
     }
 
+    package init?(proofread text: String, correction: String) {
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        let correction = correction.trimmingCharacters(in: whitespace)
+        let original = text.unicodeScalars
+        guard !correction.isEmpty,
+              let first = original.firstIndex(where: { !whitespace.contains($0) }),
+              let last = original.lastIndex(where: { !whitespace.contains($0) }) else { return nil }
+        let fixed = String(original[..<first]) + correction + String(original[original.index(after: last)...])
+        guard fixed != text else { return nil }
+        self.init(suggestions: [fixed, text], translations: [fixed: "校正案", text: "原文"])
+    }
+
     package mutating func appendSuggestion(_ text: String) -> Bool {
         guard !text.isEmpty, !suggestions.contains(text) else { return false }
         suggestions.append(text)

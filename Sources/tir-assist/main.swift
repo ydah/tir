@@ -60,14 +60,13 @@ func perform(_ request: Request) async throws {
             }
         }
     case let .proofread(text):
-        guard SystemLanguageModel.default.isAvailable else { return }
+        guard SystemLanguageModel.default.isAvailable,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let fixed = try await generate(
             "Correct English spelling and grammar. Return just the corrected sentence, without explanation.",
             input: text
         )
-        if !fixed.isEmpty, fixed != text {
-            try emit(Response(suggestions: [fixed, text], translations: [fixed: "校正案", text: "原文"]))
-        }
+        if let response = Response(proofread: text, correction: fixed) { try emit(response) }
     }
 }
 
