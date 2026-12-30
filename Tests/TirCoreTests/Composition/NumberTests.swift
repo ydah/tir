@@ -35,6 +35,40 @@ import TirCore
     }
 }
 
+@Test(arguments: [false, true], [false, true])
+func numericTimesKeepFollowingParticles(live: Bool, idle: Bool) {
+    let engine = Engine()
+    for (raw, expected) in [
+        ("12:30kara", "12:30から"), ("9:05ni", "9:05に"), ("07:00madeni", "07:00までに"),
+        ("12:30niiku", "12:30に行く"), ("8:15desu.", "8:15です。"), ("23:59までni", "23:59までに"),
+        ("9:00niatsumaru", "9:00にあつまる"),
+    ] {
+        #expect(engine.candidates(raw).first?.text == expected)
+        var session = Composition(engine: engine, live: live, autoCommit: true, eagerPreviewCandidates: idle)
+        for key in raw {
+            session.handle(.text(String(key)))
+            if idle { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        if live { #expect(session.marked == expected) }
+        var entered = session
+        #expect(entered.handle(.enter) == (live ? expected : engine.reading(raw)))
+        #expect(session.handle(.space) == "")
+        var literal = session
+        literal.handle(.function(10))
+        #expect(literal.handle(.enter) == raw)
+        #expect(session.handle(.enter) == expected)
+    }
+}
+
+@Test func numericTimesDoNotSplitLiteralTokens() {
+    let engine = Engine()
+    for raw in ["8:05", "12:00:10kara", "24:00ni", "9:65made", "1:200ni", "1:3ni", "１２:３０ni",
+                "localhost:8080", "https://host:12:30kara", "7:05AM", "7:05mode", "7:05Ni", "7:05ni.md",
+                "7:05ni.go", "7:05kara@a.jp", "7:05ni/", "7:05kara10:30made", "7:05-8:05"] {
+        #expect(engine.candidates(raw).map(\.text) == [raw], "\(raw)")
+    }
+}
+
 @Test func numericDatesRequireAValidISODate() {
     let engine = Engine()
     for (raw, date) in [("2026-12-30", "2026年12月30日"), ("2024-02-29", "2024年2月29日"), ("2024/2/29", "2024年2月29日")] {
