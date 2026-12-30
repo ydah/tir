@@ -180,6 +180,35 @@ func livePreviewRevisesJapaneseForAnAmbiguousProductName(eager: Bool, idleSearch
     #expect(learned.marked == "位目を使う")
 }
 
+@Test(arguments: [2, 13])
+func livePreviewKeepsRepeatedProductNamesEditable(repetitions: Int) throws {
+    let engine = Engine()
+    let input = String(repeating: "dockercomposewotsukau", count: repetitions)
+    let expected = String(repeating: "Docker Composeを使う", count: repetitions)
+    var session = Composition(engine: engine, live: true)
+    var committed = ""
+    for key in input {
+        let result = session.handle(.text(String(key)))
+        let prefix = try #require(result)
+        committed += prefix
+        if !prefix.isEmpty { session.context = String(prefix.suffix(48)) }
+        session.offer(engine.candidates(session.raw, context: session.context, limit: Composition.searchLimit),
+                      generation: session.generation)
+    }
+
+    #expect(committed.isEmpty == (repetitions == 2))
+    #expect(committed + session.marked == expected)
+    var direct = session
+    #expect(committed + (direct.handle(.enter) ?? "") == expected)
+    var literal = session
+    #expect(input.hasSuffix(session.raw))
+    literal.handle(.function(10))
+    #expect(literal.handle(.enter) == session.raw)
+    #expect(session.handle(.space) == "")
+    #expect(session.choices.first.map { committed + $0 } == expected)
+    #expect(committed + (session.handle(.enter) ?? "") == expected)
+}
+
 @Test func livePreviewKeepsTheParticleAfterEnglishEditable() throws {
     let engine = try previewEngine("""
     で\t0\t0\t100\tで
