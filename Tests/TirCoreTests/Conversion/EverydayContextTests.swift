@@ -52,6 +52,66 @@ import TirCore
     もっ	0	0	300	持っ
     もっ	0	0	500	もっ
     かえる	0	0	300	帰る
+    かみ	0	0	300	神
+    かみ	0	0	500	紙
+    かみ	0	0	500	髪
+    みじかく	0	0	300	短く
+    きった	0	0	300	切った
+    え	0	0	300	絵
+    かいた	0	0	300	描いた
+    まえがみ	0	0	300	前髪
+    さとう	0	0	300	砂糖
+    とかす	0	0	300	溶かす
+    とかす	0	0	500	とかす
+    かぜ	0	0	300	風
+    かぜ	0	0	500	風邪
+    しよう	0	0	500	私用
+    しよう	0	0	500	仕様
+    しごと	0	0	300	仕事
+    やすんだ	0	0	300	休んだ
+    へんこう	0	0	300	変更
+    はな	0	0	300	花
+    ちった	0	0	300	散った
+    がっこう	0	0	300	学校
+    の	0	0	300	の
+    こうか	0	0	300	効果
+    こうか	0	0	500	校歌
+    いっしょに	0	0	300	一緒に
+    うたう	0	0	300	謳う
+    うたう	0	0	500	歌う
+    うたがう	0	0	300	疑う
+    ようじ	0	0	300	幼児
+    ようじ	0	0	500	用事
+    すむ	0	0	300	住む
+    すむ	0	0	500	済む
+    まち	0	0	300	町
+    すん	0	0	300	住ん
+    すん	0	0	500	済ん
+    だ	0	0	300	だ
+    でいる	0	0	300	でいる
+    ある	0	0	300	ある
+    あるく	0	0	300	歩く
+    ので	0	0	300	ので
+    ゆか	0	0	300	床
+    ふえ	0	0	300	笛
+    ふい	0	0	300	吹い
+    ふい	0	0	500	拭い
+    ふき	0	0	300	拭き
+    ふき	0	0	500	吹き
+    きかい	0	0	300	機会
+    きかい	0	0	500	機械
+    とまった	0	0	300	止まった
+    きのう	0	0	300	機能
+    きのう	0	0	500	昨日
+    より	0	0	300	より
+    もんだい	0	0	300	問題
+    むずかしい	0	0	300	難しい
+    せいのう	0	0	300	性能
+    ほか	0	0	300	他
+    すくない	0	0	300	少ない
+    す	0	0	300	巣
+    はる	0	0	300	貼る
+    はる	0	0	500	張る
     """.write(to: root.appending(path: "dictionary00.txt"), atomically: true, encoding: .utf8)
     try "3\n0\n0\n100\n100\n0\n0\n0\n0\n0\n".write(
         to: root.appending(path: "connection_single_column.txt"), atomically: true, encoding: .utf8)
@@ -74,6 +134,34 @@ import TirCore
         ("じくがふれて", "軸が触れて"),
         ("honjitsuwomotte", "本日をもって"),
         ("ほんをもってかえる", "本を持って帰る"),
+        ("kamiwomijikakukitta", "髪を短く切った"),
+        ("かみにえをかいた", "紙に絵を描いた"),
+        ("maegamiwotokasu", "前髪をとかす"),
+        ("satouwotokasu", "砂糖を溶かす"),
+        ("kazedeshigotowoyasunda", "風邪で仕事を休んだ"),
+        ("かぜではながちった", "風で花が散った"),
+        ("shiyoudeshigotowoyasunda", "私用で仕事を休んだ"),
+        ("しようをへんこうする", "仕様を変更する"),
+        ("gakkounokoukawoutau", "学校の校歌を歌う"),
+        ("こうかをいっしょにうたう", "校歌を一緒に歌う"),
+        ("koukawoutau", "効果を謳う"),
+        ("gakkounokoukawoutagau", "学校の効果を疑う"),
+        ("こうかをいっしょにうたがう", "効果を一緒に疑う"),
+        ("youjigasunda", "用事が済んだ"),
+        ("youjigasumu", "用事が済む"),
+        ("ようじがすむまち", "幼児が住む町"),
+        ("ようじがすんだまち", "幼児が住んだ町"),
+        ("ようじがすんでいる", "幼児が住んでいる"),
+        ("youjigaaru", "用事がある"),
+        ("youjigaarunode", "用事があるので"),
+        ("ようじがあるく", "幼児が歩く"),
+        ("yukawofuite", "床を拭いて"),
+        ("ふえをふいて", "笛を吹いて"),
+        ("kikaigatomatta", "機械が止まった"),
+        ("きかいがある", "機会がある"),
+        ("kinouyorimondaigamuzukashii", "昨日より問題が難しい"),
+        ("きのうよりせいのう", "機能より性能"),
+        ("hokanokinouyorimondaigasukunai", "他の機能より問題が少ない"),
     ] {
         let choices = engine.candidates(input)
         #expect(choices.first?.text == expected)
@@ -81,10 +169,17 @@ import TirCore
         #expect(engine.candidates(input, limit: 1) == Array(choices.prefix(1)))
     }
 
+    #expect(engine.candidates("fukimashita", context: "笛を").first?.text == "吹きました")
+    #expect(engine.candidates("fukimashita", context: "机を").first?.text == "拭きました")
+    #expect(engine.candidates("koukawoutau", context: "卒業式で").first?.text == "校歌を歌う")
+    #expect(engine.candidates("suwoharu", context: "クモが").first?.text == "巣を張る")
+    #expect(engine.candidates("haru", context: "シールを").first?.text == "貼る")
+
     let user = root.appending(path: "user.tsv")
     try "しよう\t試用\nかど\t門\nわたり\tわたり\nは\t葉\n".write(to: user, atomically: true, encoding: .utf8)
     let customized = try Engine(dictionary: file, userDictionary: user)
     #expect(customized.candidates("naninishiyou").first?.text == "何に試用")
+    #expect(customized.candidates("shiyouwohenkousuru").first?.text == "試用を変更する")
     #expect(customized.candidates("kadodehidarinimagatta").first?.text == "門で左に曲がった")
     #expect(customized.candidates("oudanhodouwowatarimashita").first?.text == "横断歩道をわたりました")
     #expect(customized.candidates("hagaitakatta").first?.text == "葉が痛かった")
