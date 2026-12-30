@@ -174,8 +174,7 @@ public struct Engine: Converter {
     }
 
     private func hasNasalContinuation(at start: Int, in keys: [Character], allowPrefix: Bool = false,
-                                      words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
-        let minimumSteps = 4
+                                      minimumSteps: Int = 4, words: (String) -> (words: [Word], hasLonger: Bool)) -> Bool {
         var reading = ""
         var end = start
         var steps = 0
@@ -860,14 +859,15 @@ public struct Engine: Converter {
         let prefixKeys = identifier.map { Array(keys[..<$0.lowerBound]) } ?? keys
         var englishPrefixEnd: Int?
         for i in keys.indices where reachable[i] {
-            var hasUserOverride = false
+            var userOverrideEnd = i
+            var hasUserOverride: Bool { userOverrideEnd > i }
             var bonuses: [(index: Int, amount: Int)] = []
             let cue = cues[i]
-            var alternatives: [Edge] = []
+            var alternatives: [(edge: Edge, overrideThreshold: Int)] = []
 
-            func addAlternative(_ end: Int, _ word: Word, costAdjustment: Int) {
+            func addAlternative(_ end: Int, _ word: Word, costAdjustment: Int, overrideThreshold: Int? = nil) {
                 let adjusted = Word(text: word.text, cost: word.cost + costAdjustment, left: word.left, right: word.right)
-                alternatives.append(Edge(end: end, word: adjusted))
+                alternatives.append((Edge(end: end, word: adjusted), overrideThreshold ?? i))
             }
             func add(_ end: Int, _ word: Word) {
                 reachable[end] = true
@@ -876,7 +876,7 @@ public struct Engine: Converter {
 
             func addUserWords(_ reading: String, endingAt end: Int) {
                 for word in user[reading, default: []] {
-                    hasUserOverride = true
+                    userOverrideEnd = max(userOverrideEnd, end)
                     add(end, Word(text: word, cost: -500))
                 }
             }
@@ -986,7 +986,7 @@ public struct Engine: Converter {
                 let alreadyNasal = keys[j] == "n" && j == previous + 1 && keys[previous] == "n" && kana.hasSuffix("ん")
                 let glide = length == 3 && keys[j] == "n" && keys[j + 1] == "y"
                 var alternate = glide ? Self.nasalGlides[part] : nil
-                if alreadyNasal, length == 2, lookup != nil, !hasUserOverride,
+                if alreadyNasal, length == 2, (userRemaining > 0 || (lookup != nil && userOverrideEnd < n)),
                    let (syllable, vowel) = Self.nasalVowels[keys[j + 1]], part == syllable,
                    romaji.step(keys, at: j + 1, final: true) == (vowel, 1) {
                     alternate = vowel
@@ -994,37 +994,72 @@ public struct Engine: Converter {
                 if let alternate {
                     let doubledGlide = alreadyNasal && glide
                     let glidePenalty = doubledGlide && separatedGlides.contains(j) ? 0 : 2700
-                    let variantPenalty = glide ? glidePenalty : 2400
+                    var variantPenalty = glide ? glidePenalty : 2400
+                    if !glide, i == 0, end == n, let lexicon = lookup, words(kana + part, in: lexicon).words.isEmpty {
+                        variantPenalty -= 1100
+                    }
                     var variant = kana + (alreadyNasal ? "" : "ん") + alternate
                     var variantEnd = end
                     var variantLookup = lookup
+                    var literal = glide ? "" : kana + part
+                    var literalCompound = false
+                    var variantUserRemaining = glide ? 0 : userRemaining - alternate.unicodeScalars.count
                     while variantEnd - i <= 64 {
                         let (suffix, count) = variantEnd < n ? romaji.step(keys, at: variantEnd, final: true) : ("", 0)
                         if doubledGlide {
                             addUserWords(variant, endingAt: variantEnd)
                             addFallbackWords(variant, endingAt: variantEnd)
                         }
-                        if !hasUserOverride, let lexicon = variantLookup {
-                            let matches = words(variant, in: lexicon)
+                        if !glide || !hasUserOverride {
+                            let matches = variantLookup.map { words(variant, in: $0) }
                             let particles = "はがをにでのともへ。！？、"
                             let boundary = variantEnd == n || particles.contains(suffix)
                             let after = variantEnd + count
-                            let shortSuffix = !glide && !boundary
-                                && (after == n || particles.contains(romaji.step(keys, at: after, final: true).0))
-                            let penalty = shortSuffix ? variantPenalty + 5000 : variantPenalty
-                            for word in matches.words {
+                            let next = !glide && !boundary && after < n ? romaji.step(keys, at: after, final: true) : ("", 0)
+                            let shortSuffix = !glide && !boundary && (after == n || particles.contains(next.0))
+                            // A two-mora suffix followed by a particle carries little evidence of a compound.
+                            let continuation = after + next.1
+                            if !glide, !boundary, !literalCompound, variantEnd > end, suffix != "ん",
+                               continuation < n, let lexicon = lookup,
+                               words(literal, in: lexicon).words.contains(where: {
+                                   $0.text.count > 1 && $0.text.unicodeScalars.allSatisfy { $0.properties.isIdeographic }
+                               }) {
+                                let (part, length) = romaji.step(keys, at: continuation, final: true)
+                                let following = continuation + length
+                                if !particles.contains(part) && (following == n
+                                    || !Self.isParticle(part + romaji.step(keys, at: following, final: true).0)) {
+                                    literalCompound = self.hasNasalContinuation(at: variantEnd, in: keys, minimumSteps: 1) {
+                                        words($0, in: lexicon)
+                                    }
+                                }
+                            }
+                            let compoundPenalty = !boundary && literalCompound ? 1200 : 0
+                            let penalty = variantPenalty + (shortSuffix ? 5000 : compoundPenalty)
+                            if !glide, variantUserRemaining >= 0, let registrations = user[variant] {
+                                let entry = matches?.words.min(by: { $0.cost < $1.cost }) ?? Word(text: variant, cost: 4500)
+                                for text in registrations {
+                                    let word = Word(text: text, cost: entry.cost, left: entry.left, right: entry.right)
+                                    addAlternative(variantEnd, word, costAdjustment: penalty, overrideThreshold: variantEnd + 1)
+                                }
+                            }
+                            for word in matches?.words ?? [] {
                                 let cause = boundary && cue == .cause && variant == "げんいん" && word.text == "原因"
                                     && keys[i..<variantEnd].starts(with: "gennin")
-                                addAlternative(variantEnd, word, costAdjustment: cause ? 500 : penalty)
+                                addAlternative(variantEnd, word, costAdjustment: cause ? 500 : penalty,
+                                               overrideThreshold: glide ? nil : variantEnd)
                             }
-                            if !matches.hasLonger { variantLookup = nil }
+                            if matches?.hasLonger != true { variantLookup = nil }
                         } else {
                             variantLookup = nil
                         }
-                        guard variantEnd < n, variantLookup != nil || (doubledGlide &&
+                        guard variantEnd < n, variantLookup != nil || variantUserRemaining > 0 || (doubledGlide &&
                             (userRemaining > 0 || dictionary?.hasConnections != true)) else { break }
                         guard !suffix.utf8.allSatisfy({ $0 < 128 }) else { break }
                         variant += suffix
+                        if !glide {
+                            literal += suffix
+                            variantUserRemaining -= suffix.unicodeScalars.count
+                        }
                         variantEnd += count
                     }
                 }
@@ -1107,12 +1142,14 @@ public struct Engine: Converter {
                         cues[following] = .appointment
                     }
                 }
-                for edge in alternatives { add(edge.end, edge.word) }
                 for (index, bonus) in bonuses {
                     let word = graph[i][index].word
                     graph[i][index].word = Word(text: word.text, cost: word.cost - bonus,
                                                 left: word.left, right: word.right)
                 }
+            }
+            for (edge, threshold) in alternatives where !hasUserOverride || userOverrideEnd < threshold {
+                add(edge.end, edge.word)
             }
         }
         let letters = kana.filter { $0.isASCII && $0.isLetter }
