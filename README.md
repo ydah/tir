@@ -75,7 +75,7 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 | `rubocopdejissou` | RuboCopで実装 |
 | `kekkawolog/test.lognihakidasu` | 結果をlog/test.logに吐き出す |
 
-ファイル名やドメイン名のピリオドが句点に変わったら、Spaceで候補を開いてください。公開辞書で `main.gowoyomu.` と打つと、「main。語を読む。」と「main.goを読む。」の両方を選べます。`sakura.iowoyomu` なら「sakura.ioを読む」を選べます。
+ファイル名やドメイン名のピリオドが句点に変わったら、Spaceで候補を開いてください。公開辞書で `main.gowoyomu.` と打つと、「main。語を読む。」と「main.goを読む。」の両方を選べます。`sakura.io` や `sakura.java` だけを打ったときも、最初のページで英字の表記を選べます。
 
 製品名は空白やピリオドを省いて打てます。助詞を続けるときは、大文字を交ぜて `GitHubActionswotsukau` と打っても「GitHub Actionsを使う」になります。
 
@@ -84,6 +84,8 @@ swift run -c release tir-dev type lib/app.rbwoyomu
 隣り合う2文字を逆に打ったときも、Tabで直せます。たとえば `dokcercompose` と打ってTabを押すと「Docker Compose」が確定します。対象は英小文字4〜32文字で、通常の補完候補がなく、訂正先が1つに決まるときです。
 
 `hanami` と `Hanami` のように英単語とローマ字のつづりが重なるときは、先頭を大文字にすると英語を優先します。打った英字をそのまま確定するには、F10を押してからEnterを押します。
+
+ライブ変換で `yamada+tag@example.com` と打つと、途中で「山田」と表示されても、`@` を打った時点で `yamada+tag@` に戻ります。`@` をBackspaceで消すと、直前の表示に戻ります。
 
 URLやメールアドレスの後ろに日本語を続けるときは、区切りたいところでF10を押します。たとえば `https://example.com`、F10、`wohiraku`、Space、Enterの順に打つと「https://example.comを開く」になります。
 
@@ -105,7 +107,9 @@ URLやメールアドレスの後ろに日本語を続けるときは、区切�
 
 「銀行に」を先に確定してから `tsutomeru` と打っても「勤める」を優先します。
 
-公開辞書を使うと、「交通」を確定してから `kikan` と打っても「機関」が出ます。同じ `kaku` でも「手紙を」や「Swiftで」の後は「書く」、「地図を」の後は「描く」が第一候補になります。「Swiftの」の後の `kata` は「型」、「Rubyの」の後の `koudo` は「コード」です。
+公開辞書では、「交通」を確定した後の `kikan` は「機関」に、「海外」を確定した後の `koujoudatta` は「工場だった」に変換できます。
+
+同じ `kaku` でも「手紙を」や「Swiftで」の後は「書く」、「地図を」の後は「描く」が第一候補になります。「Swiftの」の後の `kata` は「型」、「Rubyの」の後の `koudo` は「コード」です。
 
 直前の文に出てきた漢字2文字以上の言葉は、次の文の冒頭でも優先します。たとえば `koushou` の第一候補は通常「交渉」ですが、「新しい校章を決めた。次の」に続けて打つと「校章」になります。改行したときや、入力がユーザー辞書に一致するときは、この優先処理を行いません。
 
