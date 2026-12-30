@@ -457,6 +457,12 @@ public struct Engine: Converter {
             return 0..<end
         }
 
+        if let opening = raw.firstIndex(of: "("), let dot = raw[..<opening].lastIndex(of: "."),
+           dot > 0, opening > dot + 1, raw[..<opening].allSatisfy(Self.isLiteralIdentifierKey),
+           raw[opening...].allSatisfy(\.isASCII),
+           zip(raw[..<dot], raw.dropFirst()).contains(where: { $0.isLowercase && $1.isUppercase }) {
+            return 0..<raw.count
+        }
         if raw[componentStart...].first == ".", raw[..<componentStart].allSatisfy(isPathCharacter) {
             let dotfiles = [".env.example", ".env.local", ".env", ".gitignore", ".gitattributes", ".gitmodules",
                             ".gitconfig", ".editorconfig", ".dockerignore", ".npmrc", ".bashrc", ".zshrc", ".profile"]
@@ -471,8 +477,9 @@ public struct Engine: Converter {
             // Match longer extensions before their prefixes so only the suffix is read as Japanese.
             let extensions = ["swiftinterface", "swiftmodule", "swiftdoc", "jsonnet", "config", "jsonl", "swift",
                               "toml", "yaml", "json", "html", "jpeg", "lock", "txt", "yml", "css", "csv", "tsv",
-                              "pdf", "png", "jpg", "cpp", "tsx", "jsx", "log", "env", "sql", "xml", "md", "rb",
-                              "py", "js", "ts", "rs", "go", "sh"]
+                              "docx", "pdf", "png", "jpg", "cpp", "tsx", "jsx", "log", "env", "sql", "xml",
+                              "zip", "vue", "exe", "bak", "doc", "iso", "out", "md", "rb",
+                              "py", "js", "ts", "rs", "go", "sh", "gz", "in", "so"]
             let suffix = raw[(dot + 1)...]
             if let ext = extensions.first(where: { suffix.starts(with: $0) }) {
                 let end = dot + 1 + ext.count
@@ -765,8 +772,7 @@ public struct Engine: Converter {
 
     private static func hasPastNarrative(_ kana: String) -> Bool {
         guard kana.hasPrefix("きのうは") else { return false }
-        var clause = kana.dropFirst(4)
-        while let last = clause.last, "。！？".contains(last) { clause = clause.dropLast() }
+        let clause = kana.dropFirst(4).prefix { !"。！？".contains($0) }
         let ending = ["ました", "でした", "だった", "かった"].first { clause.hasSuffix($0) }
         guard ending != nil || clause.hasSuffix("た") || clause.hasSuffix("んだ") || clause.hasSuffix("いだ") else { return false }
         let predicate = clause.dropLast(ending?.count ?? 1)
@@ -1041,7 +1047,7 @@ public struct Engine: Converter {
         let literal = mixedCase || isoDate || uppercasePunctuation
             || (!lowercaseLetters && !symbolSlash && input.contains { "_/@\\:".contains($0) })
         var sentenceProducts = identifier == nil && mixedCase && n <= Self.conversionLimit
-            ? Self.consecutiveProductIdentifiers(in: raw)[...] : []
+            ? consecutiveProductIdentifiers(in: raw)[...] : []
         let hasIdentifier = identifier != nil || !sentenceProducts.isEmpty
         if (literal && !hasIdentifier) || n > Self.conversionLimit {
             graph[0] = [Edge(end: n, word: Word(text: input, cost: 0))]
@@ -1767,26 +1773,28 @@ public struct Engine: Converter {
     }
 
     static func hasProductSentenceBoundary(_ segments: [Segment]) -> Bool {
-        guard segments.count > 2, let first = segments.first,
-              let initial = first.raw.utf8.first, (65...90).contains(initial),
-              productIdentifiers[first.raw] != nil else { return false }
-        return segments.last?.text.last == "。" || zip(segments, segments.dropFirst()).contains {
-            $0.text.last == "。" && productIdentifiers[$1.raw] != nil
-        }
+        guard let product = segments.firstIndex(where: { productIdentifiers[$0.raw] != nil }),
+              let period = segments[(product + 1)...].lastIndex(where: { $0.text.last == "。" }) else { return false }
+        let tail = segments[(period + 1)...]
+        if let next = tail.first, productIdentifiers[next.raw] != nil { return true }
+        let keys = tail.map(\.raw).joined()
+        return productIdentifiers.keys.contains { $0.hasPrefix(keys) }
     }
 
-    private static func consecutiveProductIdentifiers(in raw: [Character]) -> [Range<Int>] {
+    private func consecutiveProductIdentifiers(in raw: [Character]) -> [Range<Int>] {
         var identifiers: [Range<Int>] = []
         var start = 0
         while start < raw.count {
-            guard let name = identifierWords[raw[start], default: []].first(where: {
-                productIdentifiers[$0] != nil && raw[start...].starts(with: $0)
-            }) else { return [] }
+            let nameStart = raw[start...].prefix { !$0.isUppercase && $0 != "." && $0 != "。" }.endIndex
+            guard nameStart < raw.count,
+                  let name = Self.identifierWords[raw[nameStart], default: []].first(where: {
+                      Self.productIdentifiers[$0] != nil && raw[nameStart...].starts(with: $0)
+                  }), japaneseReading(raw[start..<nameStart]) != nil else { return [] }
 
-            let end = start + name.count
+            let end = nameStart + name.count
             let period = raw[end...].firstIndex { $0 == "." || $0 == "。" } ?? raw.endIndex
-            guard hasProductSuffix(raw[end..<period]) else { return [] }
-            identifiers.append(start..<end)
+            guard Self.hasProductSuffix(raw[end..<period]) else { return [] }
+            identifiers.append(nameStart..<end)
             start = period + 1
         }
         return identifiers.count > 1 ? identifiers : []
