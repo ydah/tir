@@ -1161,7 +1161,13 @@ public struct Engine: Converter {
                     if userRemaining >= 0 { addUserWords(kana, endingAt: end) }
                 }
                 if let lexicon = lookup {
-                    let matches = words(kana, in: lexicon)
+                    var matches = words(kana, in: lexicon)
+                    if hasUserEntries, !matches.words.isEmpty, end > i + 2, !keys[i].isASCII,
+                       kana.prefix(2).unicodeScalars.allSatisfy(\.properties.isIdeographic),
+                       kana.dropFirst(2).unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
+                       userOverrideEnd == i + 2 || user[String(kana.dropFirst(2))] != nil || user[String(keys[(i + 2)..<end])] != nil {
+                        matches.words.removeAll { $0.text.count == 4 && $0.text.hasPrefix(kana.prefix(2)) }
+                    }
                     if end + 1 < n, !hasUserOverride, !matches.words.isEmpty {
                         if let match = Self.nounCues[kana], matches.words.contains(where: { $0.text == match.noun }) {
                             let (particle, length) = romaji.step(keys, at: end, final: true)
