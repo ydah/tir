@@ -146,6 +146,40 @@ func livePreviewKeepsEnglishWordsEditable(eager: Bool, idleSearch: Bool) throws 
     }
 }
 
+@Test(arguments: [false, true], [false, true])
+func livePreviewRevisesJapaneseForAnAmbiguousProductName(eager: Bool, idleSearch: Bool) throws {
+    let engine = try previewEngine("""
+    い	0	0	1500	位
+    め	0	0	1500	目
+    を	0	0	100	を
+    つ	0	0	100	津
+    つかう	0	0	300	使う
+    いめーじ	0	0	300	イメージ
+    """)
+    for (keys, expected) in [("imewotsukau", "IMEを使う"), ("ime-ji", "イメージ")] {
+        #expect(engine.candidates(keys).first?.text == expected)
+        var session = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+        for key in keys {
+            #expect(session.handle(.text(String(key))) == "")
+            if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
+        }
+        #expect(session.marked == expected)
+        var literal = session
+        literal.handle(.function(10))
+        #expect(literal.handle(.enter) == keys)
+        #expect(session.handle(.space) == "")
+        #expect(session.handle(.enter) == expected)
+    }
+
+    var learned = Composition(engine: engine, live: true, autoCommit: true, eagerPreviewCandidates: eager)
+    learned.preferences["me"] = ["目": 100]
+    for key in "imewotsukau" {
+        #expect(learned.handle(.text(String(key))) == "")
+        if idleSearch { learned.offer(engine.candidates(learned.raw), generation: learned.generation) }
+    }
+    #expect(learned.marked == "位目を使う")
+}
+
 @Test func livePreviewKeepsTheParticleAfterEnglishEditable() throws {
     let engine = try previewEngine("""
     で\t0\t0\t100\tで
