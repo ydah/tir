@@ -44,9 +44,30 @@ public struct Response: Codable, Sendable {
         }
     }
 
-    package init?(proofread text: String, correction: String) {
+    private static let spellings = [
+        "teh": "the", "thier": "their", "becuase": "because", "adress": "address",
+        "recieve": "receive", "recieved": "received", "recieving": "receiving",
+        "coudl": "could", "shoudl": "should", "woudl": "would", "tommorow": "tomorrow",
+        "seperate": "separate", "definately": "definitely", "enviroment": "environment",
+        "neccessary": "necessary",
+    ]
+
+    private static func correctSpelling(_ text: String) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard words.count > 1,
+              words.allSatisfy({ $0.wholeMatch(of: /[A-Za-z]+(?:['’][A-Za-z]+)?[,.!?]?/) != nil }) else { return text }
+        return text.replacing(/[A-Za-z'’]+/) { match in
+            let word = String(match.output)
+            if let fixed = spellings[word] { return fixed }
+            guard match.range.lowerBound == words[0].startIndex, let fixed = spellings[word.lowercased()],
+                  word == word.capitalized else { return word }
+            return fixed.capitalized
+        }
+    }
+
+    package init?(proofread text: String, correction: String?) {
         let whitespace = CharacterSet.whitespacesAndNewlines
-        let correction = correction.trimmingCharacters(in: whitespace)
+        let correction = (correction ?? Self.correctSpelling(text)).trimmingCharacters(in: whitespace)
         let original = text.unicodeScalars
         guard !correction.isEmpty,
               let first = original.firstIndex(where: { !whitespace.contains($0) }),
