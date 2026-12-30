@@ -241,6 +241,8 @@ func calendarChoicesPreserveWordsAfterAnHourParticle(live: Bool) throws {
     に\t0\t0\t100\tに
     ふんご\t0\t0\t10\t分後
     ふんとう\t0\t0\t100\t奮闘
+    ふんきゅう\t0\t0\t100\t紛糾
+    びょう\t0\t0\t100\t病
     ふんすい\t0\t0\t100\t噴水
     ふんばる\t0\t0\t100\t踏ん張る
     ふんしつ\t0\t0\t100\t紛失
@@ -271,6 +273,7 @@ func calendarChoicesPreserveWordsAfterAnHourParticle(live: Bool) throws {
     for (keys, suffix) in [
         ("gogosanjinifungoni", "に分後に"),
         ("gogosanjinifuntoumiwomiru", "に奮闘味を見る"),
+        ("gogosanjinifunkyuubyoudesu", "に紛糾病です"),
     ] {
         var session = Composition(engine: engine, live: live)
         session.handle(.text(keys))
