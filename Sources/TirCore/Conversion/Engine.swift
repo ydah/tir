@@ -428,34 +428,69 @@ public struct Engine: Converter {
 
     private func callIdentifier(in raw: [Character]) -> Range<Int>? {
         guard raw.count <= Self.conversionLimit, let opening = raw.firstIndex(of: "("), opening > 0 else { return nil }
+        func isCallName(_ name: ArraySlice<Character>) -> Bool {
+            !name.isEmpty && name.allSatisfy(Self.isLiteralIdentifierKey)
+                && name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy {
+                    $0.first.map { $0.isLetter || $0 == "_" } == true
+                }
+        }
+
+        func scanArguments(after opening: Int) -> (end: Int, closed: Bool, quoted: Bool, nested: Bool)? {
+            var end = opening + 1
+            var depth = 1
+            var quote: Character?
+            var quoted = false
+            var nested = false
+            while end < raw.count, depth > 0 {
+                let key = raw[end]
+                if let delimiter = quote {
+                    if key == "\\", end + 1 < raw.count {
+                        end += 1
+                    } else if key == delimiter {
+                        quote = nil
+                    }
+                } else {
+                    guard key.isASCII else { return nil }
+                    switch key {
+                    case "\"", "'":
+                        if key == "'", raw[end - 1].isLetter { break }
+                        quote = key
+                        quoted = true
+                    case "(":
+                        depth += 1
+                        nested = true
+                    case ")":
+                        depth -= 1
+                    default:
+                        break
+                    }
+                }
+                end += 1
+            }
+            return (end, depth == 0, quoted, nested)
+        }
+
         let name = raw[..<opening]
-        guard name.allSatisfy(Self.isLiteralIdentifierKey),
-              name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({
-                  $0.first.map { $0.isLetter || $0 == "_" } == true
-              }) else { return nil }
-
-        var end = opening + 1
-        var depth = 1
-        while end < raw.count, depth > 0 {
-            let key = raw[end]
-            guard key.isASCII else { return nil }
-            if key == "(" { depth += 1 }
-            if key == ")" { depth -= 1 }
-            end += 1
+        guard isCallName(name), let call = scanArguments(after: opening) else { return nil }
+        var end = call.end
+        let hasLiteralSyntax = call.quoted || (call.closed && end == opening + 2)
+            || name.contains(where: { "._-".contains($0) || $0.isNumber })
+            || name.dropFirst().contains(where: \.isUppercase)
+        if !hasLiteralSyntax {
+            // An unmarked pair of romaji words may be Japanese with a parenthetical.
+            let codeName = Self.englishWords[String(name).lowercased()] != nil || japaneseReading(name) == nil
+            let arguments = raw[(opening + 1)..<(call.closed ? end - 1 : end)]
+            guard codeName, call.nested || japaneseReading(arguments) == nil
+                    || arguments.contains(where: \.isNumber) else { return nil }
         }
-
-        if depth == 0, end == opening + 2 { return 0..<end }
-        if name.contains(where: { "._-".contains($0) || $0.isNumber })
-            || name.dropFirst().contains(where: \.isUppercase) {
-            return 0..<end
+        while end < raw.count, raw[end] == "." {
+            let member = raw[(end + 1)...].prefix(while: Self.isLiteralIdentifierKey)
+            let next = member.endIndex
+            guard next < raw.count, raw[next] == "(", isCallName(member),
+                  let chained = scanArguments(after: next) else { break }
+            end = chained.end
         }
-        // An unmarked pair of romaji words may be Japanese with a parenthetical.
-        let arguments = raw[(opening + 1)..<(depth == 0 ? end - 1 : end)]
-        let codeName = Self.englishWords[String(name).lowercased()] != nil || japaneseReading(name) == nil
-        if codeName, japaneseReading(arguments) == nil || arguments.contains(where: { $0.isNumber }) {
-            return 0..<end
-        }
-        return nil
+        return 0..<end
     }
 
     private func path(in raw: [Character], keys: [Character], firstSlash: Int?, preview: Bool = false) -> Range<Int>? {
