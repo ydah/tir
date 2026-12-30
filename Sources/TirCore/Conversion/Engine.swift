@@ -531,10 +531,22 @@ public struct Engine: Converter {
         key.isASCII && (key.isLetter || key.isNumber || "._-".contains(key))
     }
 
+    func startsWithRegisteredIdentifier(_ input: String) -> Bool {
+        guard !input.utf8.allSatisfy({ (97...122).contains($0) }) else { return false }
+        let raw = Array(input)
+        let mixedCase = zip(raw, raw.dropFirst()).contains { $0.isLowercase && $1.isUppercase }
+        return registeredIdentifier(in: raw, keys: normalized(input, characters: raw), mixedCase: mixedCase,
+                                    inferredIdentifier: nil, preview: true) != nil
+    }
+
     private func registeredIdentifier(in raw: [Character], keys: [Character], mixedCase: Bool,
-                                      splitsInput: Bool) -> Range<Int>? {
-        guard let first = keys[0].asciiValue, !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
+                                      inferredIdentifier: Range<Int>?, preview: Bool = false) -> Range<Int>? {
+        guard let first = keys.first?.asciiValue else { return nil }
         let limit = min(32, userScanLengths[Unicode.Scalar(first), default: 0])
+        guard limit > 0, preview || !raw.contains(where: { "/@\\:".contains($0) }) else { return nil }
+        let splitsInput = (inferredIdentifier?.count ?? raw.count) < raw.count
+        let isCall = raw.contains("(") && raw.allSatisfy(\.isASCII)
+        let filenameEnd = inferredIdentifier.flatMap { raw[$0].contains(".") ? $0.upperBound : nil } ?? 0
         var hasLetter = false
         var hasMarker = mixedCase
         var match: Range<Int>?
@@ -546,7 +558,8 @@ public struct Engine: Converter {
             let end = i + 1
             let exact = end == raw.count
             guard hasLetter, hasMarker || (exact && splitsInput), user[String(keys[...i])] != nil else { continue }
-            if exact { return 0..<end }
+            if exact || preview { return 0..<end }
+            guard !isCall, end >= filenameEnd else { continue }
             if let body = particleBody(raw[end...]),
                !raw[end].isASCII || (body.count >= 2 && body.first?.isASCII == false) {
                 match = 0..<end
@@ -1020,7 +1033,7 @@ public struct Engine: Converter {
             ?? (lowercaseLetters || n > Self.conversionLimit ? nil : self.identifier(in: raw, keys: keys, mixedCase: mixedCase))
         let registeredIdentifier = hasUserEntries && !lowercaseLetters && n <= Self.conversionLimit
             ? registeredIdentifier(in: raw, keys: keys, mixedCase: mixedCase,
-                                   splitsInput: (inferredIdentifier?.count ?? n) < n) : nil
+                                   inferredIdentifier: inferredIdentifier) : nil
         let identifier = registeredIdentifier ?? inferredIdentifier
         let isoDate = n == 10 && raw[4] == "-" && input.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         let uppercasePunctuation = n == 2 && raw[0] == "Z" && ".,".contains(raw[1])

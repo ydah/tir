@@ -81,6 +81,9 @@ public struct Composition: Sendable {
     private var segments: [Segment] { paths.isEmpty ? [] : paths[selected].segments }
     private mutating func stable(appending text: String = "") -> [Segment] {
         guard live else { return [] }
+        // Following keys can extend a registration into Japanese or complete a filename or call.
+        if engine.hasUserEntries, raw.count < Self.autoCommitLength,
+           engine.startsWithRegisteredIdentifier(raw) { return [] }
         let parts = segments
         if stableCount > 0, let file = engine.previewFile(in: raw, includingIncomplete: false) {
             var start = 0
