@@ -1092,6 +1092,7 @@ public struct Engine: Converter {
         }
         let prefixKeys = identifier.map { Array(keys[..<$0.lowerBound]) } ?? keys
         var englishPrefixEnd: Int?
+        var compoundAliases: [Int: (start: Int, indices: [Int])] = [:]
         for i in keys.indices where reachable[i] {
             var row: [Edge] = []
             defer { graph[i] = row }
@@ -1312,11 +1313,13 @@ public struct Engine: Converter {
                 if let lexicon = lookup {
                     let cached = lookups?.entry(kana, in: lexicon)
                     var matches = cached?.matches ?? lexicon.words(kana)
-                    if hasUserEntries, !matches.words.isEmpty, end > i + 2, !keys[i].isASCII,
-                       kana.prefix(2).unicodeScalars.allSatisfy(\.properties.isIdeographic),
-                       kana.dropFirst(2).unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) }),
+                    let aliasHead = hasUserEntries && !matches.words.isEmpty && end > i + 2 && !keys[i].isASCII
+                        && kana.prefix(2).unicodeScalars.allSatisfy(\.properties.isIdeographic)
+                        && kana.dropFirst(2).unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) })
+                        ? kana.prefix(2) : nil
+                    if let aliasHead,
                        userOverrideEnd == i + 2 || user[String(kana.dropFirst(2))] != nil || user[String(keys[(i + 2)..<end])] != nil {
-                        matches.words.removeAll { $0.text.count == 4 && $0.text.hasPrefix(kana.prefix(2)) }
+                        matches.words.removeAll { $0.text.count == 4 && $0.text.hasPrefix(aliasHead) }
                     }
                     if end + 1 < n, !hasUserOverride, !matches.words.isEmpty {
                         if let match = Self.nounCues[kana], matches.words.contains(where: { $0.text == match.noun }) {
@@ -1356,6 +1359,9 @@ public struct Engine: Converter {
                     }
                     if !matches.words.isEmpty { reachable[end] = true }
                     for word in matches.words {
+                        if let aliasHead, word.text.count == 4, word.text.hasPrefix(aliasHead) {
+                            compoundAliases[i + 2, default: (i, [])].indices.append(row.count)
+                        }
                         if prefersMeet, word.text == "会い" {
                             bonuses.append((row.count, 800))
                         } else if i == 0, !topics.isEmpty, topics.contains(word.text[...]) {
@@ -1375,6 +1381,11 @@ public struct Engine: Converter {
                 previous = j
                 j = end
                 if dictionary?.hasConnections == true && lookup == nil && userRemaining <= 0 { break }
+            }
+            if hasUserOverride, let (start, indices) = compoundAliases[i] {
+                for index in indices.reversed() where graph[start][index].end < userOverrideEnd {
+                    graph[start].remove(at: index)
+                }
             }
             if !hasUserOverride {
                 if i == 0, let date, let end = consumeKana(date.reading[...], in: keys, at: i) {
