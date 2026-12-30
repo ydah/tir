@@ -382,6 +382,7 @@ func keepsTheObjectParticleAfterHeaderFiles(idleSearch: Bool) throws {
     #expect(engine.reading("hwo") == "ふぉ")
     for (raw, expected) in [
         ("main.hwoyomu", "main.hを読む"),
+        ("sakura.hwoyomu", "桜。ふぉ読む"),
         ("sakura.hworudawoyomu", "桜。フォルダを読む"),
         ("go.hworudawoyomu", "語。フォルダを読む"),
         ("main.hworudawoyomu", "main。フォルダを読む"),
@@ -394,7 +395,16 @@ func keepsTheObjectParticleAfterHeaderFiles(idleSearch: Bool) throws {
             if idleSearch { session.offer(engine.candidates(session.raw), generation: session.generation) }
         }
         #expect(committed + session.marked == expected)
-        #expect(committed + (session.handle(.enter) ?? "") == expected)
+        var entered = session
+        #expect(committed + (entered.handle(.enter) ?? "") == expected)
+        #expect(session.handle(.space) == "")
+        #expect(session.choices.first == expected)
+        if raw == "sakura.hwoyomu" {
+            let index = try #require(session.choices.prefix(Composition.pageSize).firstIndex(of: "sakura.hを読む"))
+            #expect(session.handle(.text(String(index + 1))) == "sakura.hを読む")
+        } else if raw == "sakura.hworudawoyomu" {
+            #expect(!session.choices.contains { $0.hasPrefix("sakura.hを") })
+        }
     }
 }
 
