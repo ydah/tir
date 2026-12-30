@@ -35,22 +35,26 @@ func perform(_ request: Request) async throws {
             try emit(Response(candidates: choices))
         }
     case let .translate(text):
+        var response = Response(greeting: text)
+        if !response.suggestions.isEmpty { try emit(response) }
         let ja = Locale.Language(identifier: "ja")
         let en = Locale.Language(identifier: "en")
         guard await LanguageAvailability().status(from: ja, to: en) == .installed else { return }
         let translator = TranslationSession(installedSource: ja, target: en)
         let english = try await translator.translate(text).targetText
         guard !english.isEmpty else { return }
-        var response = Response(suggestions: [english])
-        try emit(response)
+        if response.appendSuggestion(english) { try emit(response) }
         let reverse = TranslationSession(installedSource: en, target: ja)
-        response.translations[english] = try? await reverse.translate(english).targetText
-        try emit(response)
+        for suggestion in response.suggestions {
+            if let japanese = try? await reverse.translate(suggestion).targetText, !japanese.isEmpty {
+                response.translations[suggestion] = japanese
+                try emit(response)
+            }
+        }
         guard SystemLanguageModel.default.isAvailable else { return }
         for style in ["casual", "formal"] {
             let variant = try await generate("Rewrite this sentence in \(style) English. Return only the rewritten sentence.", input: english)
-            if !variant.isEmpty, !response.suggestions.contains(variant) {
-                response.suggestions.append(variant)
+            if response.appendSuggestion(variant) {
                 response.translations[variant] = try? await reverse.translate(variant).targetText
                 try emit(response)
             }

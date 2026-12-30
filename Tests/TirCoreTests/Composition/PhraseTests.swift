@@ -80,3 +80,27 @@ import TirCore
         #expect(session.candidates == ordinary, "\(raw)")
     }
 }
+
+@Test func greetingSuggestionsRequireTheWholePhrase() {
+    for (text, english) in [
+        ("おはようございます", "Good morning"), ("こんにちは。", "Hello."),
+        ("ありがとうございます！", "Thank you very much!"), ("初めまして!", "Nice to meet you!"),
+        ("もうしわけありません", "I'm sorry"),
+    ] {
+        let response = Response(greeting: text)
+        #expect(response.suggestions == [english])
+        #expect(response.translations.isEmpty)
+    }
+    for text in ["", "こんにち", "こんにちは？", "こんにちは！！", "こんにちは。今日は晴れです",
+                 "皆さん、こんにちは", "こんにちは GitHub", "今日は何曜日ですか？"] {
+        #expect(Response(greeting: text).suggestions.isEmpty)
+    }
+}
+
+@Test func greetingStaysFirstWhenMoreSuggestionsArrive() {
+    var response = Response(greeting: "こんにちは")
+    for (text, added) in [("Hello", false), ("Hi", true), ("Hi", false), ("", false)] {
+        #expect(response.appendSuggestion(text) == added)
+    }
+    #expect(response.suggestions == ["Hello", "Hi"])
+}
